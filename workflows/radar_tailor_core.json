@@ -1,0 +1,773 @@
+{
+  "name": "Portfolio: Radar Tailor core",
+  "nodes": [
+    {
+      "id": "093898ca-2d2a-4403-a104-416e6608fc5e",
+      "name": "When asked to tailor a posting",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "company",
+              "type": "string"
+            },
+            {
+              "name": "title",
+              "type": "string"
+            },
+            {
+              "name": "url",
+              "type": "string"
+            },
+            {
+              "name": "description",
+              "type": "string"
+            },
+            {
+              "name": "radar_lane",
+              "type": "string"
+            },
+            {
+              "name": "flags",
+              "type": "string"
+            },
+            {
+              "name": "instruction",
+              "type": "string"
+            },
+            {
+              "name": "model_override",
+              "type": "string"
+            },
+            {
+              "name": "mode",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "b636f133-35f8-4ba9-ae1a-4829cbe82ddb",
+      "name": "Read Config tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_RADAR_QUEUE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Config"
+        },
+        "options": {}
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "69a8080d-5dea-46f3-82ce-72365daa4172",
+      "name": "Load fact bank",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// A short made up fact bank. Replace every line with your own true facts before using this workflow.\n// It lists every resume and email line the model may choose. Ids matter: the form answer code looks for\n// jr_, ap_, lo_, ia_, at_, ci_ and gs_ (automation) and cw_1, cw_2 and cs_3 (writing).\nconst facts = {\"version\": \"sample\", \"status\": \"Made up sample. Replace every line with your own true facts.\", \"rules\": [\"The model may only select ids from this file. It never writes new claims.\", \"No hyphen, en dash or em dash in any visible text. URLs are the only exception.\"], \"headlines\": [{\"id\": \"hl_ai\", \"text\": \"AI Automation Specialist\", \"lanes\": [\"ai\"]}, {\"id\": \"hl_partner\", \"text\": \"Partnerships and Research\", \"lanes\": [\"sales\"]}, {\"id\": \"hl_writing\", \"text\": \"Technical Writing\", \"lanes\": [\"content\"]}], \"profiles\": [{\"id\": \"pr_ai\", \"lanes\": [\"ai\"], \"text\": \"I build automations in n8n and test them on live data.\"}, {\"id\": \"pr_partner\", \"lanes\": [\"sales\"], \"text\": \"I research companies and keep clear records of every conversation.\"}, {\"id\": \"pr_writing\", \"lanes\": [\"content\"], \"text\": \"I write clear, step by step guides for software teams.\"}], \"projects\": [{\"id\": \"pj_one\", \"title\": \"Sample Ticket Sorter\", \"meta\": \"n8n · Gemini · Slack\", \"lanes\": [\"ai\", \"sales\", \"content\"], \"bullets\": [{\"id\": \"jr_1\", \"lanes\": [\"ai\", \"sales\", \"content\"], \"text\": \"Built a workflow that sorts support tickets and posts urgent ones to Slack.\"}, {\"id\": \"jr_2\", \"lanes\": [\"ai\"], \"text\": \"Added retries and an error log to every outside call.\"}]}, {\"id\": \"pj_two\", \"title\": \"Sample Report Builder\", \"meta\": \"n8n · Google Sheets\", \"lanes\": [\"ai\", \"sales\", \"content\"], \"link\": {\"text\": \"Watch the sample demo\", \"url\": \"https://example.com/demo\"}, \"bullets\": [{\"id\": \"ap_1\", \"lanes\": [\"ai\", \"sales\", \"content\"], \"text\": \"Built a weekly report that reads a sheet and drafts a summary.\"}, {\"id\": \"ap_2\", \"lanes\": [\"ai\"], \"text\": \"Checked every summary against the source rows before saving it.\"}]}], \"experience\": [{\"id\": \"ex_one\", \"title\": \"Assistant, Example Studio\", \"meta\": \"Sample role\", \"lanes\": [\"ai\", \"sales\", \"content\"], \"bullets\": [{\"id\": \"cs_1\", \"lanes\": [\"ai\", \"sales\", \"content\"], \"text\": \"Kept project notes and set up shared tools for a small team.\"}, {\"id\": \"cs_3\", \"lanes\": [\"content\"], \"text\": \"Wrote a help page and a newsletter for new users.\"}]}, {\"id\": \"ex_two\", \"title\": \"Writer, Example Magazine\", \"meta\": \"Sample role\", \"lanes\": [\"content\"], \"bullets\": [{\"id\": \"cw_1\", \"lanes\": [\"content\"], \"text\": \"Wrote articles about everyday software to a style guide.\"}, {\"id\": \"cw_2\", \"lanes\": [\"content\"], \"text\": \"Edited blog posts and checked their sources.\"}]}], \"skills\": [{\"id\": \"sk_auto\", \"label\": \"Automation\", \"value\": \"n8n, REST APIs, webhooks\", \"lanes\": [\"ai\"]}, {\"id\": \"sk_research\", \"label\": \"Research\", \"value\": \"Company research, notes, spreadsheets\", \"lanes\": [\"sales\"]}, {\"id\": \"sk_writing\", \"label\": \"Writing\", \"value\": \"Guides, editing, research\", \"lanes\": [\"content\"]}], \"education\": [{\"id\": \"ed_one\", \"school\": \"Example University\", \"detail\": \"Sample degree\", \"dates\": \"Sample dates\"}], \"languages\": {\"id\": \"lg_1\", \"text\": \"English\"}, \"highlights\": [{\"id\": \"hi_one\", \"lanes\": [\"ai\", \"sales\", \"content\"], \"text\": \"Spoke at a sample community event.\"}], \"availability\": [{\"id\": \"av_one\", \"text\": \"Immediately. Remote.\"}], \"proof_paragraphs\": [{\"id\": \"pf_ai\", \"lanes\": [\"ai\"], \"text\": \"I build in n8n. My sample ticket sorter posts urgent tickets to Slack and logs every failed call.\"}, {\"id\": \"pf_partner\", \"lanes\": [\"sales\"], \"text\": \"I keep clear research notes and build the reports behind them.\"}, {\"id\": \"pf_writing\", \"lanes\": [\"content\"], \"text\": \"I write guides and articles to a style guide and check every source.\"}], \"needs_confirm\": [], \"needs_confirm_why\": {}};\nreturn [{ json: { facts } }];\n"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "fd1a573b-56b8-4eb6-8219-40173785d6e7",
+      "name": "Fetch posting page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        300
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('When asked to tailor a posting').first().json.url }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "62d6c7e1-7c22-4914-8257-956640029988",
+      "name": "Pick posting text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Choose the posting text Qwen reads. The live page is used only when it clearly is the same posting\n// (it contains the start of the description Job Radar stored); otherwise the stored description is used.\nconst trig = $('When asked to tailor a posting').first().json;\nconst desc = String(trig.description ?? '');\nconst strip = (html) => String(html ?? '')\n  .replace(/<(script|style|noscript)[^>]*>[\\s\\S]*?<\\/\\1>/gi, ' ')\n  .replace(/<br\\s*\\/?>|<\\/(p|li|div|h[1-6]|tr)>/gi, '\\n')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')\n  .replace(/&quot;/g, '\"').replace(/&#39;|&#x27;|&rsquo;|&lsquo;/g, \"'\")\n  .replace(/[ \\t]+/g, ' ').replace(/\\s*\\n\\s*/g, '\\n').trim();\nconst squash = (s) => String(s ?? '').replace(/\\s+/g, ' ').trim().toLowerCase();\nconst page = strip(typeof $json.data === 'string' ? $json.data : '');\nconst anchor = squash(desc).slice(0, 60);\nconst at = anchor.length >= 30 ? squash(page).indexOf(anchor) : -1;\nlet text = desc;\nlet source = 'stored description';\nif (at >= 0) {\n  const fromAnchor = page.replace(/\\s+/g, ' ').trim().slice(at, at + 6000);\n  if (fromAnchor.length > desc.length) { text = fromAnchor; source = 'live posting page'; }\n}\nreturn [{ json: { posting_text: text.slice(0, 6000), posting_source: source } }];\n"
+      },
+      "executeOnce": true
+    },
+    {
+      "id": "effa67a8-ffc1-4915-8dea-2f922eaab9b1",
+      "name": "Build tailor request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Tailoring library for WF3: builds the model request from the fact bank, validates the answer,\n// and assembles the email (or, in form mode, three short form answers) and the resume plan. The same library is pasted into Build tailor request and Validate tailor answer.\n\nconst LANE_OF = { 'AI/Automation': 'ai', 'Growth/Content': 'content', 'BD/Sales': 'sales' };\nconst ALLOW_NAMES = ['n8n', 'Gemini', 'Qwen', 'MCP', 'Hanoi', 'Raghul', 'AI', 'API', 'APIs', 'JSON', 'I'];\nconst STOP = new Set('a an and are as at be been but by can for from has have how i in into is it its of on or our that the their this to was we were what when which who will with you your role team work job posting looking need needs want'.split(' '));\n\nconst squash = (s) => String(s ?? '').replace(/\\s+/g, ' ').trim();\nconst lower = (s) => squash(s).toLowerCase();\nconst words = (s) => squash(s).split(' ').filter(Boolean);\nconst hasLane = (x, lane) => Array.isArray(x.lanes) && x.lanes.includes(lane);\n\n// Grounding helpers. A word counts as grounded when its stem appears in the allowed text.\nconst stem = (w) => w.toLowerCase().replace(/'s$/, '').replace(/(ations|ation|ments|ment|ings|ing|ers|er|ed|ly)$/, '').replace(/(sses|ss)$/, 'ss').replace(/(?<!s)(es|s)$/, '').replace(/(?<=[a-z]{3})e$/, '');\nconst stemsOf = (s) => new Set(String(s ?? '').toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').split(' ').filter(Boolean).map(stem));\n// Glue words any sentence may use without them counting as a claim.\nconst GENERIC = new Set('i me my am im ive have has had a an the and or but so to of in on at for with from by as is are was be been this that these those it its you your yours we our us they their who which what when where how why can could would will should may might do did done also very more most much many some any each every both all just only not no yes into about over than then there here such like am apply applying application applications role roles position team writing write interested excited keen happy glad join joining help bring offer experience skills background work working worked look looking forward thank thanks hello hi please let know see saw read noticed posting post asks ask need needs needed want wants seeking seek re resume one page because using through match matches fit fits relevant similar someone person candidate include includes including project projects'.split(' ').map(stem));\nconst NUMBER_WORDS = { one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11', twelve: '12', fifteen: '15', twenty: '20', thirty: '30', forty: '40', fifty: '50', hundred: '100', thousand: '1000', dozen: '12', dozens: '12', hundreds: '100' };\nconst sentencesOf = (s) => squash(s).split(/(?<=[.!?])\\s+/).filter(Boolean);\nconst FIRST_PERSON = /\\b(i|i'm|i've|i'd|me|my|mine|raghul|he|his|him)\\b/i;\n\n// Everything Qwen may pick for one lane, each with the visible text the validator checks against.\nfunction laneFacts(facts, lane) {\n  const bulletsFor = (item) => (item.bullets || []).filter((b) => hasLane(b, lane));\n  const projects = facts.projects.filter((p) => hasLane(p, lane) && bulletsFor(p).length);\n  const experience = facts.experience.filter((e) => hasLane(e, lane) && bulletsFor(e).length);\n  return {\n    lane,\n    headlines: facts.headlines.filter((h) => hasLane(h, lane)),\n    allHeadlines: facts.headlines,\n    profiles: facts.profiles.filter((p) => hasLane(p, lane)),\n    projects: projects.map((p) => ({ ...p, laneBullets: bulletsFor(p).slice(0, 3) })),\n    experience: experience.map((e) => ({ ...e, laneBullets: bulletsFor(e).slice(0, 3) })),\n    skills: facts.skills.filter((s) => hasLane(s, lane)),\n    proofs: facts.proof_paragraphs.filter((p) => hasLane(p, lane))\n  };\n}\n\n// Form answers use their own fact lines, by the kind of role: agent and automation roles get the build facts,\n// writing roles the writing facts. A content lane posting that talks about agents or automation counts as automation.\n// cw_3 is left out: it is a short copy of cw_1 and cw_2, so the same work would show up twice.\nconst WRITING_IDS = new Set(['cw_1', 'cw_2', 'cs_3']);\nconst AUTOMATION_ID = /^(jr|ap|lo|ia|at|ci|gs)_/;\nconst AGENT_WORDS = /\\b(agents?|agentic|automations?|automate[sd]?|workflows?|n8n|llms?)\\b/gi;\nfunction answerKind(lane, posting) {\n  if (lane === 'ai') return 'automation';\n  if (lane === 'content') return (String(posting.text + ' ' + posting.title).match(AGENT_WORDS) || []).length >= 3 ? 'automation' : 'writing';\n  return 'sales';\n}\nfunction answerFacts(facts, lane, kind) {\n  const all = [...facts.projects, ...facts.experience].flatMap((item) => (item.bullets || []).map((b) => ({ id: b.id, text: b.text, lanes: b.lanes, owner: item.title })));\n  if (kind === 'writing') return all.filter((b) => WRITING_IDS.has(b.id));\n  if (kind === 'automation') return all.filter((b) => AUTOMATION_ID.test(b.id));\n  return all.filter((b) => hasLane(b, lane));\n}\nconst normText = (s) => lower(s).replace(/\\s+([,.;:!?])/g, '$1');\n// Fix 2: a fact sentence starts with I and a verb, never with a pasted fact line.\nconst FACT_VERB = /^I (?:[a-z]+ed|wrote|ran|built|found|took|set|made|led|kept|won|began|did|turned|write|build|run|test|code|keep|check|work|use|design|fix|read)\\b/;\n// Two texts are about the same thing when they share a content word (agent matches agentic).\nconst contentStems = (s) => [...stemsOf(s)].filter((x) => x.length >= 4 && !GENERIC.has(x) && !STOP.has(x) && !/^\\d+$/.test(x));\nconst overlaps = (s1, s2) => { const b = contentStems(s2); return contentStems(s1).some((x) => b.some((y) => x === y || (x.length >= 5 && y.startsWith(x)) || (y.length >= 5 && x.startsWith(y)))); };\n\n// The JSON schema from the handover, with every id field narrowed to the ids of this lane,\n// so the model cannot even produce an id outside facts.json.\nfunction schemaFor(lf, mode) {\n  const ids = (list) => list.map((x) => x.id);\n  const s = {\n    type: 'object',\n    required: ['lane', 'headline', 'profile_id', 'tailored_line', 'project_ids', 'experience_ids', 'skill_ids', 'email_subject', 'email_opener', 'posting_quote', 'proof_id', 'ai_banned_detected'],\n    properties: {\n      lane: { enum: [lf.lane] },\n      headline: { type: 'string', maxLength: 48 },\n      profile_id: { enum: ids(lf.profiles) },\n      tailored_line: { type: 'string', maxLength: 200 },\n      project_ids: { type: 'array', items: { enum: ids(lf.projects) }, minItems: 2, maxItems: 3 },\n      experience_ids: { type: 'array', items: { enum: ids(lf.experience) }, minItems: 1, maxItems: 3 },\n      skill_ids: { type: 'array', items: { enum: ids(lf.skills) }, maxItems: 8 },\n      email_subject: { type: 'string', maxLength: 60 },\n      email_opener: { type: 'string', maxLength: 260 },\n      posting_quote: { type: 'string' },\n      proof_id: { enum: ids(lf.proofs) },\n      ai_banned_detected: { type: 'boolean' }\n    }\n  };\n  // Form mode: three short form answers take the place of the email subject and opener.\n  if (mode === 'form') {\n    s.required = s.required.filter((k) => k !== 'email_subject' && k !== 'email_opener').concat(['answer_role', 'answer_company', 'answer_work']);\n    delete s.properties.email_subject;\n    delete s.properties.email_opener;\n    for (const k of ['answer_role', 'answer_company', 'answer_work']) s.properties[k] = { type: 'string', maxLength: 300 };\n    // Each answer names the fact line it uses, so the validator can check one fact per sentence.\n    const factIds = lf.answerFacts.map((f) => f.id);\n    s.required.push('role_fact_id', 'company_must_have', 'company_fact_id', 'work_fact_ids');\n    s.properties.role_fact_id = { enum: factIds };\n    s.properties.company_must_have = { type: 'string', maxLength: 300 };\n    s.properties.company_fact_id = { enum: [...factIds, ''] };\n    s.properties.work_fact_ids = { type: 'array', items: { enum: factIds }, minItems: 2, maxItems: 2 };\n  }\n  return s;\n}\n\nfunction buildPrompt(lf, cfg, posting, errors, instruction, mode) {\n  const form = mode === 'form';\n  const banned = String(cfg.banned_words || '').split(',').map((w) => w.trim()).filter(Boolean).join(', ');\n  const system = [\n    form ? 'You tailor a one page resume and three short application form answers for Your Name.' : 'You tailor a one page resume and a short job application email for Your Name.',\n    'You never invent claims. You pick ids from the lists you are given and write four short text fields.',\n    'Rules:',\n    '1. Use only ids from the lists. Pick the ones that match the posting best.',\n    '2. headline: copy one of the headline examples exactly (at most 6 words).',\n    '3. tailored_line: one sentence of at most 30 words, copied or shortened from one of the lines you picked, choosing the line that fits the posting best.',\n    form ? '4. answer_role answers \"Why this role?\": exactly two sentences, at most 40 words in total. Sentence one starts with \"Your posting asks for\" and repeats key words from posting_quote. Sentence two starts with \"I\" and states the fact in role_fact_id, using only the words of that line. That fact must be about the same thing posting_quote asks for.' : '4. email_subject: at most 8 words, naming the role.',\n    '5. posting_quote: copy one sentence from the posting text word for word, about what the role needs.',\n    form ? '6. answer_company answers \"Why this company?\": exactly two sentences, at most 40 words in total. Sentence one says what the company does or is building, using only words from the posting. Then find one must have in the posting that an answer fact meets: copy that requirement word for word into company_must_have and put the fact in company_fact_id. Sentence two starts with \"I\" and states that fact, using only the words of that line. If no answer fact meets a must have, leave company_must_have and company_fact_id empty and write only sentence one. answer_work answers \"What is your most relevant work?\": exactly two sentences, at most 40 words in total. Put the two answer facts most relevant to the posting in work_fact_ids; sentence one states the first and sentence two the second, each starting with I and a verb and using only the words of its own line.' : '6. email_opener: exactly two sentences, at most 40 words in total. Sentence one starts with \"Your posting asks for\" and repeats key words from posting_quote. Sentence two starts with \"I\" and states one matching fact, using the words of a line you picked.',\n    '7. Never use a hyphen or any dash. Write words like part time or follow up as two words.',\n    '8. Use no number unless the same number appears in a line you picked.',\n    '9. Name no tool, company or product unless it appears in the posting or in a line you picked.',\n    '9b. Every sentence about Raghul (with I, my or me) and the tailored_line may only use words and facts from the lines you picked. Never claim a skill, tool, client, title or amount of experience that is not in those lines. Never claim the posting title as his own job.',\n    form ? '9d. Write each answer as plain sentences, with no list and no greeting. Raghul is the writer: never use we, our or us, and name the company or say you. Every fact sentence (sentence two of answer_role and answer_company, and both sentences of answer_work) starts with I and a past tense verb and is a full sentence, for example: I built, I wrote, I ran. Never repeat a sentence across the three answers. The three answers use only the ANSWER FACTS list, and each fact once: role_fact_id, company_fact_id and the two work_fact_ids are all different lines. Never start a sentence with It, They or Them.' : '9d. Write the email_subject in sentence case, for example: Automation developer role, with my n8n work',\n    '10. Never use these words: ' + banned + '.',\n    '11. ai_banned_detected is true only when the posting says applications must not be written with AI.'\n  ].join('\\n');\n  const list = (title, items, fmt) => title + '\\n' + items.map(fmt).join('\\n');\n  const user = [\n    'Lane: ' + lf.lane,\n    '',\n    'POSTING',\n    'Company: ' + posting.company,\n    'Role: ' + posting.title,\n    posting.text,\n    '',\n    list('HEADLINE EXAMPLES', lf.headlines, (h) => '- ' + h.text),\n    '',\n    list('PROFILES (pick one profile_id)', lf.profiles, (p) => p.id + ': ' + p.text),\n    '',\n    list('PROJECTS (pick 2 or 3 project_ids)', lf.projects, (p) => p.id + ': ' + p.title + '. ' + p.laneBullets.map((b) => b.text).join(' ')),\n    '',\n    list('EXPERIENCE (pick 1 to 3 experience_ids)', lf.experience, (e) => e.id + ': ' + e.title + '. ' + e.laneBullets.map((b) => b.text).join(' ')),\n    '',\n    list('SKILLS (pick up to 8 skill_ids)', lf.skills, (s) => s.id + ': ' + s.label + ': ' + s.value),\n    '',\n    list('PROOF PARAGRAPHS (pick one proof_id)', lf.proofs, (p) => p.id + ': ' + p.text)\n  ];\n  if (form) user.push('', list('ANSWER FACTS (' + lf.answerKind + ' facts, the only lines the three answers may use)', lf.answerFacts, (f) => f.id + ': ' + f.text));\n  if (instruction) user.push('', 'EXTRA INSTRUCTION FROM RAGHUL: ' + instruction);\n  if (errors && errors.length) user.push('', 'Your last answer failed these checks. Fix every one:', ...errors.map((e) => '- ' + e));\n  return { system, user: user.join('\\n') };\n}\n\n// ---------- Build the request for this attempt ----------\n// The first attempt comes from Pick posting text; a retry comes back from Validate tailor answer with the failed checks.\nconst trig = $('When asked to tailor a posting').first().json;\nconst cfg = Object.fromEntries($('Read Config tab').all().filter((i) => i.json.key).map((i) => [String(i.json.key).trim(), i.json.value]));\nconst facts = $('Load fact bank').first().json.facts;\nconst picked = $('Pick posting text').first().json;\nconst prev = $json.retry === true ? $json : null;\nconst attempt = prev ? prev.attempt + 1 : 1;\nconst lane = LANE_OF[trig.radar_lane] || String(trig.lane || 'ai');\nconst lf = laneFacts(facts, lane);\nconst posting = { company: trig.company, title: trig.title, text: picked.posting_text, companyUnknown: /company unknown/i.test(String(trig.flags ?? '')) };\nlf.answerKind = answerKind(lane, posting);\nlf.answerFacts = answerFacts(facts, lane, lf.answerKind);\n// mode is email for email roles and form for form roles; form mode writes three short answers instead of the email.\nconst mode = trig.mode === 'form' ? 'form' : 'email';\nconst prompt = buildPrompt(lf, cfg, posting, prev ? prev.errors : [], trig.instruction, mode);\nconst schema = schemaFor(lf, mode);\n// tailor_model in Config picks the model: an Ollama model name, or a Gemini model name such as gemini-3.5-flash.\nconst model = String(trig.model_override || cfg.tailor_model || cfg.qwen_model || 'qwen3.5:2b').trim();\nconst isGemini = /^gemini/i.test(model);\nconst temperature = Number(cfg.qwen_temperature ?? 0.2);\nreturn { json: {\n  attempt, model, isGemini, lane, mode,\n  history: prev ? prev.history : [],\n  ollama_url: String(cfg.ollama_url || 'http://host.docker.internal:11434').replace(/\\/+$/, ''),\n  ollama_body: { model, stream: false, think: false, format: schema, options: { temperature, num_ctx: Number(cfg.qwen_num_ctx || 16384) }, messages: [{ role: 'system', content: prompt.system }, { role: 'user', content: prompt.user }] },\n  gemini_body: { systemInstruction: { parts: [{ text: prompt.system }] }, contents: [{ role: 'user', parts: [{ text: prompt.user }] }], generationConfig: { temperature, responseMimeType: 'application/json', responseJsonSchema: schema } }\n} };\n"
+      }
+    },
+    {
+      "id": "89b3afe2-ab16-4d3f-8049-c93c74b2961e",
+      "name": "Route to the tailoring model",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1440,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.isGemini }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "e43d7e70-d489-4246-b6ff-8effd601f776",
+      "name": "Ask Gemini to tailor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        160
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $json.model }}:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.gemini_body) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "retryOnFail": false,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GEMINI_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "e2b8679e-a55a-4f7b-8fd4-397044016c02",
+      "name": "Validate tailor answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Validator library for WF3: the honesty checks from the handover plus grounding, and the email assembly.\n// The shared helpers match the ones in Build tailor request.\n\nconst ALLOW_NAMES = ['n8n', 'Gemini', 'Qwen', 'MCP', 'Hanoi', 'Raghul', 'AI', 'API', 'APIs', 'JSON', 'I'];\nconst STOP = new Set('a an and are as at be been but by can for from has have how i in into is it its of on or our that the their this to was we were what when which who will with you your role team work job posting looking need needs want'.split(' '));\n\nconst squash = (s) => String(s ?? '').replace(/\\s+/g, ' ').trim();\nconst lower = (s) => squash(s).toLowerCase();\nconst words = (s) => squash(s).split(' ').filter(Boolean);\nconst hasLane = (x, lane) => Array.isArray(x.lanes) && x.lanes.includes(lane);\n\n// Grounding helpers. A word counts as grounded when its stem appears in the allowed text.\nconst stem = (w) => w.toLowerCase().replace(/'s$/, '').replace(/(ations|ation|ments|ment|ings|ing|ers|er|ed|ly)$/, '').replace(/(sses|ss)$/, 'ss').replace(/(?<!s)(es|s)$/, '').replace(/(?<=[a-z]{3})e$/, '');\nconst stemsOf = (s) => new Set(String(s ?? '').toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').split(' ').filter(Boolean).map(stem));\n// Glue words any sentence may use without them counting as a claim.\nconst GENERIC = new Set('i me my am im ive have has had a an the and or but so to of in on at for with from by as is are was be been this that these those it its you your yours we our us they their who which what when where how why can could would will should may might do did done also very more most much many some any each every both all just only not no yes into about over than then there here such like am apply applying application applications role roles position team writing write interested excited keen happy glad join joining help bring offer experience skills background work working worked look looking forward thank thanks hello hi please let know see saw read noticed posting post asks ask need needs needed want wants seeking seek re resume one page because using through match matches fit fits relevant similar someone person candidate include includes including project projects'.split(' ').map(stem));\nconst NUMBER_WORDS = { one: '1', two: '2', three: '3', four: '4', five: '5', six: '6', seven: '7', eight: '8', nine: '9', ten: '10', eleven: '11', twelve: '12', fifteen: '15', twenty: '20', thirty: '30', forty: '40', fifty: '50', hundred: '100', thousand: '1000', dozen: '12', dozens: '12', hundreds: '100' };\nconst sentencesOf = (s) => squash(s).split(/(?<=[.!?])\\s+/).filter(Boolean);\nconst FIRST_PERSON = /\\b(i|i'm|i've|i'd|me|my|mine|raghul|he|his|him)\\b/i;\nconst DASH = /[-‐-―−]/;\n\nfunction laneFacts(facts, lane) {\n  const bulletsFor = (item) => (item.bullets || []).filter((b) => hasLane(b, lane));\n  const projects = facts.projects.filter((p) => hasLane(p, lane) && bulletsFor(p).length);\n  const experience = facts.experience.filter((e) => hasLane(e, lane) && bulletsFor(e).length);\n  return {\n    lane,\n    headlines: facts.headlines.filter((h) => hasLane(h, lane)),\n    allHeadlines: facts.headlines,\n    profiles: facts.profiles.filter((p) => hasLane(p, lane)),\n    projects: projects.map((p) => ({ ...p, laneBullets: bulletsFor(p).slice(0, 3) })),\n    experience: experience.map((e) => ({ ...e, laneBullets: bulletsFor(e).slice(0, 3) })),\n    skills: facts.skills.filter((s) => hasLane(s, lane)),\n    proofs: facts.proof_paragraphs.filter((p) => hasLane(p, lane))\n  };\n}\n\n// Form answers use their own fact lines, by the kind of role: agent and automation roles get the build facts,\n// writing roles the writing facts. A content lane posting that talks about agents or automation counts as automation.\n// cw_3 is left out: it is a short copy of cw_1 and cw_2, so the same work would show up twice.\nconst WRITING_IDS = new Set(['cw_1', 'cw_2', 'cs_3']);\nconst AUTOMATION_ID = /^(jr|ap|lo|ia|at|ci|gs)_/;\nconst AGENT_WORDS = /\\b(agents?|agentic|automations?|automate[sd]?|workflows?|n8n|llms?)\\b/gi;\nfunction answerKind(lane, posting) {\n  if (lane === 'ai') return 'automation';\n  if (lane === 'content') return (String(posting.text + ' ' + posting.title).match(AGENT_WORDS) || []).length >= 3 ? 'automation' : 'writing';\n  return 'sales';\n}\nfunction answerFacts(facts, lane, kind) {\n  const all = [...facts.projects, ...facts.experience].flatMap((item) => (item.bullets || []).map((b) => ({ id: b.id, text: b.text, lanes: b.lanes, owner: item.title })));\n  if (kind === 'writing') return all.filter((b) => WRITING_IDS.has(b.id));\n  if (kind === 'automation') return all.filter((b) => AUTOMATION_ID.test(b.id));\n  return all.filter((b) => hasLane(b, lane));\n}\nconst normText = (s) => lower(s).replace(/\\s+([,.;:!?])/g, '$1');\n// Fix 2: a fact sentence starts with I and a verb, never with a pasted fact line.\nconst FACT_VERB = /^I (?:[a-z]+ed|wrote|ran|built|found|took|set|made|led|kept|won|began|did|turned|write|build|run|test|code|keep|check|work|use|design|fix|read)\\b/;\n// Two texts are about the same thing when they share a content word (agent matches agentic).\nconst contentStems = (s) => [...stemsOf(s)].filter((x) => x.length >= 4 && !GENERIC.has(x) && !STOP.has(x) && !/^\\d+$/.test(x));\nconst overlaps = (s1, s2) => { const b = contentStems(s2); return contentStems(s1).some((x) => b.some((y) => x === y || (x.length >= 5 && y.startsWith(x)) || (y.length >= 5 && x.startsWith(y)))); };\n// Writing roles only: posts, blogs, articles, newsletters and content count as one word family in the fact match checks.\n// It is never used by the grounding checks, so an answer still cannot swap one of these words for another.\nconst WRITING_FAMILY = /\\b(posts|blogs?|articles?|newsletters?|content)\\b/i;\nconst aboutSame = (lf, s1, s2) => overlaps(s1, s2) || (lf.answerKind === 'writing' && WRITING_FAMILY.test(String(s1 ?? '')) && WRITING_FAMILY.test(String(s2 ?? '')));\n\n// ---------- Validator: every check from the handover must pass ----------\nfunction validate(lf, cfg, posting, a, mode) {\n  const form = mode === 'form';\n  const errors = [];\n  if (!a || typeof a !== 'object') return { ok: false, errors: ['The answer was not valid JSON'], chosen: '' };\n  const byId = (list, id) => list.find((x) => x.id === id);\n\n  // 1. Every id exists in facts.json and is tagged for the chosen lane.\n  if (a.lane !== lf.lane) errors.push('lane must be ' + lf.lane);\n  const profile = byId(lf.profiles, a.profile_id);\n  if (!profile) errors.push('profile_id ' + a.profile_id + ' is not a ' + lf.lane + ' profile');\n  const projectIds = Array.isArray(a.project_ids) ? [...new Set(a.project_ids)] : [];\n  if (projectIds.length < 2 || projectIds.length > 3) errors.push('pick 2 or 3 different project_ids');\n  const projects = projectIds.map((id) => byId(lf.projects, id));\n  projectIds.forEach((id, i) => { if (!projects[i]) errors.push('project ' + id + ' is not allowed for lane ' + lf.lane); });\n  const expIds = Array.isArray(a.experience_ids) ? [...new Set(a.experience_ids)] : [];\n  const experience = expIds.map((id) => byId(lf.experience, id));\n  if (expIds.length < 1) errors.push('pick at least one experience_id; the resume needs an experience entry');\n  expIds.forEach((id, i) => { if (!experience[i]) errors.push('experience ' + id + ' is not allowed for lane ' + lf.lane); });\n  const skillIds = Array.isArray(a.skill_ids) ? [...new Set(a.skill_ids)] : [];\n  const skills = skillIds.map((id) => byId(lf.skills, id));\n  skillIds.forEach((id, i) => { if (!skills[i]) errors.push('skill ' + id + ' is not allowed for lane ' + lf.lane); });\n  if (skillIds.length > 8) errors.push('pick at most 8 skills');\n  const proof = byId(lf.proofs, a.proof_id);\n  if (!proof) errors.push('proof_id ' + a.proof_id + ' is not a ' + lf.lane + ' proof paragraph');\n\n  // The visible text of everything chosen: the only source of numbers and claims besides the posting.\n  const chosen = [\n    profile?.text,\n    ...projects.filter(Boolean).flatMap((p) => [p.title, p.meta, ...p.laneBullets.map((b) => b.text)]),\n    ...experience.filter(Boolean).flatMap((e) => [e.title, e.meta, ...e.laneBullets.map((b) => b.text)]),\n    ...skills.filter(Boolean).map((s) => s.label + ': ' + s.value),\n    proof?.text\n  ].filter(Boolean).join(' \\n ');\n\n  const free = form\n    ? { headline: a.headline, tailored_line: a.tailored_line, answer_role: a.answer_role, answer_company: a.answer_company, answer_work: a.answer_work }\n    : { headline: a.headline, tailored_line: a.tailored_line, email_subject: a.email_subject, email_opener: a.email_opener };\n  // The text that must refer to the posting quote: the email opener, or the why this role answer.\n  const opener = form ? a.answer_role : a.email_opener;\n  const openerName = form ? 'answer_role' : 'email_opener';\n\n  // 2. The quote appears word for word in the posting, and the opener refers to it.\n  const quote = squash(a.posting_quote);\n  if (quote.length < 20 || !normText(posting.text).includes(normText(quote))) errors.push('posting_quote must be one sentence copied word for word from the posting text');\n  const content = (s) => new Set(words(lower(s).replace(/[^a-z0-9 ]+/g, ' ')).filter((w) => w.length >= 4 && !STOP.has(w)));\n  const quoteWords = content(quote);\n  const shared = [...content(opener)].filter((w) => quoteWords.has(w));\n  if (shared.length < 2) errors.push(openerName + ' must refer to what the posting_quote asks for, using its key words');\n\n  // 3. No hyphen, en dash or em dash in the free text.\n  for (const [k, v] of Object.entries(free)) {\n    if (DASH.test(String(v ?? '').replace(/https?:\\/\\/\\S+/g, ''))) errors.push(k + ' contains a hyphen or dash; rewrite it without one');\n  }\n\n  // 4. Word limits.\n  const limits = form ? { headline: 6, tailored_line: 30, answer_role: 40, answer_company: 40, answer_work: 40 } : { headline: 6, tailored_line: 30, email_subject: 8, email_opener: 40 };\n  if (form) {\n    for (const k of ['answer_role', 'answer_company', 'answer_work']) {\n      const n = sentencesOf(free[k]).length;\n      const want = k === 'answer_company' && !a.company_fact_id ? 1 : 2;\n      if (n !== want) errors.push(k + ' must be exactly ' + (want === 1 ? 'one sentence, because company_fact_id is empty' : 'two sentences') + '; it has ' + n);\n      // Raghul writes the answers, so the company's own \"we\" from the posting must never be copied in.\n      if (/\\b(we|our|ours|us)\\b/i.test(String(free[k] ?? ''))) errors.push(k + ' uses we, our or us; Raghul is writing, so name the company or say you instead');\n    }\n    const factSentences = [sentencesOf(a.answer_role)[1], sentencesOf(a.answer_company)[1], ...sentencesOf(a.answer_work)].filter(Boolean);\n    for (const s of factSentences) if (!FACT_VERB.test(s)) errors.push('every fact sentence must start with I and a verb, as a full sentence, for example I built, I wrote, I ran: \"' + s.slice(0, 60) + '\"');\n    const seen = new Set();\n    for (const s of ['answer_role', 'answer_company', 'answer_work'].flatMap((k) => sentencesOf(free[k]))) {\n      const key = lower(s).replace(/[^a-z0-9 ]+/g, '');\n      if (seen.has(key)) errors.push('the answers repeat the sentence \"' + s.slice(0, 60) + '\"; each answer needs its own sentences');\n      seen.add(key);\n      if (/^(it|it's|its|they|they're|them|their)\\b/i.test(s)) errors.push('never start a sentence with it, they or them; name the thing instead: \"' + s.slice(0, 60) + '\"');\n    }\n    // Each answer names its fact line; every line is used once, and each fact must answer its own question.\n    const fact = (id) => lf.answerFacts.find((f) => f.id === id);\n    const workIds = Array.isArray(a.work_fact_ids) ? a.work_fact_ids : [];\n    const usedIds = [a.role_fact_id, a.company_fact_id, ...workIds].filter(Boolean);\n    for (const id of usedIds) if (!fact(id)) errors.push('fact ' + id + ' is not one of the ' + lf.answerKind + ' answer facts');\n    if (workIds.length !== 2) errors.push('work_fact_ids must hold two different fact ids');\n    if (new Set(usedIds).size !== usedIds.length) errors.push('each answer fact may be used once; role_fact_id, company_fact_id and both work_fact_ids must all differ');\n    const must = squash(a.company_must_have);\n    if (a.company_fact_id && (must.length < 10 || !normText(posting.text).includes(normText(must)))) errors.push('company_must_have must be a requirement copied word for word from the posting');\n    if (!a.company_fact_id && must) errors.push('company_must_have must be empty when company_fact_id is empty');\n    if (fact(a.role_fact_id) && !aboutSame(lf, fact(a.role_fact_id).text, a.posting_quote)) errors.push('role_fact_id ' + a.role_fact_id + ' is not about what the posting_quote asks for; pick a fact about the same thing');\n    if (fact(a.company_fact_id) && must && !aboutSame(lf, fact(a.company_fact_id).text, must)) errors.push('company_fact_id ' + a.company_fact_id + ' does not meet the must have \"' + must.slice(0, 60) + '\"; pick a fact that does, or leave both empty and write one sentence');\n    for (const id of workIds) if (fact(id) && !aboutSame(lf, fact(id).text, posting.text)) errors.push('work fact ' + id + ' has nothing in common with the posting; pick the most relevant facts');\n  }\n  for (const [k, max] of Object.entries(limits)) {\n    const n = words(free[k]).length;\n    if (n === 0) errors.push(k + ' is empty');\n    if (n > max) errors.push(k + ' has ' + n + ' words; the limit is ' + max);\n  }\n\n  // 5. Every number in the free text also appears in the chosen fact lines, digits and number words alike.\n  const answerText = form ? [a.role_fact_id, a.company_fact_id, ...(Array.isArray(a.work_fact_ids) ? a.work_fact_ids : [])].map((id) => { const f = lf.answerFacts.find((x) => x.id === id); return f ? f.text + ' ' + f.owner : ''; }).join(' \\n ') : '';\n  const chosenNumbers = new Set(((chosen + ' \\n ' + answerText).match(/\\b\\d+(?:[.,]\\d+)?\\b/g) || []));\n  for (const [k, v] of Object.entries(free)) {\n    for (const n of String(v ?? '').match(/\\b\\d+(?:[.,]\\d+)?\\b/g) || []) {\n      if (!chosenNumbers.has(n)) errors.push(k + ' uses the number ' + n + ', which is not in the chosen lines');\n    }\n    for (const w of String(v ?? '').toLowerCase().match(/[a-z]+/g) || []) {\n      const d = NUMBER_WORDS[w];\n      if (d && !chosenNumbers.has(d) && !new RegExp('\\\\b' + w + '\\\\b', 'i').test(chosen + ' ' + answerText)) errors.push(k + ' uses the number word \"' + w + '\", which is not in the chosen lines');\n    }\n  }\n\n  // 5b. Grounding, the honesty check. Sentences about Raghul and the tailored line may only use words from the chosen\n  // fact lines; other sentences may use posting words too; the headline only fact bank headline words.\n  const factStems = stemsOf(chosen);\n  const postingStems = stemsOf(posting.text + ' ' + posting.title + ' ' + posting.company);\n  const headlineStems = stemsOf(lf.allHeadlines.map((h) => h.text).join(' ') + ' ' + chosen);\n  // Naming the role or company is not a claim: \"applying for the X role\" is fine when X comes from the posting title.\n  const titleStems = stemsOf(posting.title + ' ' + posting.company);\n  const stripTitle = (s) => {\n    let t = ' ' + String(s ?? '') + ' ';\n    for (const phrase of [posting.title, posting.company].filter(Boolean)) t = t.split(phrase).join(' the role ');\n    return t.replace(/\\b(apply(?:ing)?|application|interest(?:ed)?)\\s+(for|to|in)\\s+(the|this|your)?\\s*([^.,;!?]*?)\\s*(role|position|job|opening)\\b/gi, (m, v, p, d, x, r) =>\n      [...stemsOf(x)].every((w) => titleStems.has(w) || GENERIC.has(w)) ? v + ' ' + p + ' the ' + r : m);\n  };\n  const ungrounded = (text, allowed) => [...new Set(String(text ?? '').toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').split(' ')\n    .filter((w) => w.length >= 3 && !/^\\d+$/.test(w)).filter((w) => !GENERIC.has(stem(w)) && !allowed.has(stem(w))))];\n  const hb = ungrounded(a.headline, headlineStems);\n  if (hb.length) errors.push('headline uses words that are not in Raghul\\'s fact lines: ' + hb.join(', ') + '. Use a headline close to the examples');\n  const tb = ungrounded(stripTitle(a.tailored_line), factStems);\n  if (tb.length) errors.push('tailored_line claims things that are not in the chosen lines: ' + tb.join(', ') + '. Say only what the chosen lines say');\n  // The email opener, or in form mode each of the three answers. Every sentence of answer_work counts as a claim about Raghul.\n  // Form answers are grounded sentence by sentence below; the email opener here.\n  const claimTexts = form ? [] : [['email_opener', a.email_opener, false]];\n  for (const [field, text, allClaims] of claimTexts) {\n    for (const sentence of sentencesOf(text)) {\n      const claim = allClaims || FIRST_PERSON.test(sentence);\n      const cleaned = stripTitle(sentence);\n      if (claim && /\\b(i am|i'm|as) (a|an)\\b/i.test(sentence) && cleaned !== ' ' + sentence + ' ') errors.push(field + ' must not claim the role title as Raghul\\'s own');\n      // Claims about Raghul use fact words only; other sentences may use posting words or fact words (his project names).\n      const bad = ungrounded(cleaned, claim ? factStems : new Set([...postingStems, ...factStems]));\n      if (bad.length) errors.push(field + ' sentence \"' + sentence.slice(0, 60) + '\" uses words that are not in ' + (claim ? 'the chosen lines' : 'the posting') + ': ' + bad.join(', '));\n    }\n  }\n  if (form) {\n    // Each fact sentence may only use the words of its own fact line; the company and posting sentences only posting words.\n    const lineStems = (id) => { const f = lf.answerFacts.find((x) => x.id === id); if (!f) return new Set(); const own = stemsOf(f.text + ' ' + f.owner); own.add(stem(/^(cw|cs)_/.test(f.id) ? 'wrote' : 'built')); return own; };\n    const ground = (field, sentence, allowed, what) => {\n      const cleaned = stripTitle(sentence);\n      if (/\\b(i am|i'm|as) (a|an)\\b/i.test(sentence) && cleaned !== ' ' + sentence + ' ') errors.push(field + ' must not claim the role title as Raghul\\'s own');\n      const bad = ungrounded(cleaned, allowed);\n      if (bad.length) errors.push(field + ' sentence \"' + sentence.slice(0, 60) + '\" uses words that are not in ' + what + ': ' + bad.join(', '));\n    };\n    const [r1, r2] = sentencesOf(a.answer_role);\n    if (r1) ground('answer_role', r1, postingStems, 'the posting');\n    if (r2) ground('answer_role', r2, lineStems(a.role_fact_id), 'fact ' + a.role_fact_id);\n    const [c1, c2] = sentencesOf(a.answer_company);\n    if (c1) ground('answer_company', c1, postingStems, 'the posting');\n    if (c2) ground('answer_company', c2, lineStems(a.company_fact_id), 'fact ' + (a.company_fact_id || '(none picked)'));\n    const wid = Array.isArray(a.work_fact_ids) ? a.work_fact_ids : [];\n    sentencesOf(a.answer_work).forEach((s, i) => ground('answer_work', s, lineStems(wid[i]), 'fact ' + wid[i]));\n  }\n  if (!form) {\n    const sb = ungrounded(a.email_subject, new Set([...postingStems, ...headlineStems]));\n    if (sb.length) errors.push('email_subject uses words that are not in the posting title or the headlines: ' + sb.join(', '));\n  }\n\n  // 6. Every capitalised name appears in the chosen facts, the posting, the headline examples or the allowlist.\n  const corpusStems = stemsOf([chosen, answerText, posting.text, posting.company, posting.title, ...lf.headlines.map((h) => h.text)].join(' '));\n  const allow = new Set(ALLOW_NAMES.map((n) => n.toLowerCase()));\n  for (const [k, v] of Object.entries(free)) {\n    const text = String(v ?? '');\n    const re = /\\b[A-Z][A-Za-z0-9]*(?:[.'][A-Za-z]+)*/g;\n    let m;\n    while ((m = re.exec(text))) {\n      const before = text.slice(0, m.index).trimEnd();\n      const sentenceStart = before === '' || /[.!?:]$/.test(before);\n      const isTitle = k === 'headline' || k === 'email_subject';\n      if (sentenceStart && !isTitle) continue;\n      const w = m[0].toLowerCase();\n      if (allow.has(w) || STOP.has(w) || GENERIC.has(stem(w))) continue;\n      if (!corpusStems.has(stem(w))) errors.push(k + ' names \"' + m[0] + '\", which is not in the posting or the chosen lines');\n    }\n  }\n\n  // 7. No banned words.\n  const bannedWords = String(cfg.banned_words || '').split(',').map((w) => w.trim().toLowerCase()).filter(Boolean);\n  for (const [k, v] of Object.entries(free)) {\n    for (const b of bannedWords) if (new RegExp('\\\\b' + b + '\\\\b', 'i').test(String(v ?? ''))) errors.push(k + ' uses the banned word \"' + b + '\"');\n  }\n\n  // Extra guard: no email addresses or links in the free text.\n  for (const [k, v] of Object.entries(free)) {\n    if (/@|https?:\\/\\/|www\\./i.test(String(v ?? ''))) errors.push(k + ' must not contain an email address or link');\n  }\n\n  return { ok: errors.length === 0, errors: [...new Set(errors)], aiBanned: a.ai_banned_detected === true, chosen };\n}\n\n// ---------- Email and resume plan, assembled by code, never by the model ----------\nfunction assemble(lf, cfg, posting, a, facts, mode) {\n  const form = mode === 'form';\n  const proof = lf.proofs.find((p) => p.id === a.proof_id);\n  const company = squash(posting.company);\n  const unknown = posting.companyUnknown || !company || DASH.test(company);\n  const greeting = unknown ? 'Hello,' : 'Hello ' + company + ' team,';\n  const signOff = String(cfg.sign_off || 'Your Name');\n  const body = form ? '' : [greeting, '', squash(a.email_opener), '', proof.text, '', 'I have attached my one page resume. Could we set up a short call this week?', '', 'Best regards,', signOff].join('\\n');\n  // Form mode: the three answers Raghul pastes into the application form, under their questions.\n  // Text copied from a posting sometimes keeps a space before a comma or full stop; tidy that.\n  const tidy = (s) => squash(s).replace(/\\s+([,.;:!?])/g, '$1');\n  const formAnswers = form ? ['Why this role?', tidy(a.answer_role), '', 'Why this company?', tidy(a.answer_company), '', 'What is your most relevant work?', tidy(a.answer_work)].join('\\n') : '';\n  const projects = a.project_ids.map((id) => lf.projects.find((p) => p.id === id));\n  const experience = (a.experience_ids || []).map((id) => lf.experience.find((e) => e.id === id));\n  const plan = {\n    lane: lf.lane,\n    headline: squash(a.headline),\n    profile_id: a.profile_id,\n    tailored_line: squash(a.tailored_line),\n    projects: projects.map((p) => ({ id: p.id, bullet_ids: p.laneBullets.map((b) => b.id) })),\n    experience: experience.map((e) => ({ id: e.id, bullet_ids: e.laneBullets.map((b) => b.id) })),\n    skill_ids: [...new Set(a.skill_ids || [])],\n    proof_id: a.proof_id,\n    posting_quote: squash(a.posting_quote),\n    // The finished resume text, resolved from the fact bank here, so the PDF step needs no copy of facts.json.\n    resume: {\n      headline: squash(a.headline),\n      profile: (lf.profiles.find((p) => p.id === a.profile_id) || {}).text || '',\n      tailored_line: squash(a.tailored_line),\n      projects: projects.map((p) => ({ title: p.title, meta: p.meta, bullets: p.laneBullets.map((b) => b.text), link: p.link || null })),\n      experience: experience.map((e) => ({ title: e.title, meta: e.meta, bullets: e.laneBullets.map((b) => b.text) })),\n      skills: [...new Set(a.skill_ids || [])].map((id) => lf.skills.find((s) => s.id === id)).filter(Boolean).map((s) => ({ label: s.label, value: s.value })),\n      education: (facts.education || []).map((e) => ({ school: e.school, detail: e.detail, dates: e.dates })),\n      languages: facts.languages ? facts.languages.text : '',\n      highlight: (facts.highlights || [])[0] ? facts.highlights[0].text : '',\n      availability: ((facts.availability || []).find((x) => x.id === cfg.availability_id) || (facts.availability || [])[0] || {}).text || ''\n    }\n  };\n  // Whole email checks: no dash outside links, only allowed links, never a gmail.com address.\n  const errors = [];\n  const noLinks = (s) => s.replace(/https?:\\/\\/\\S+/g, '');\n  if (DASH.test(noLinks(body + ' ' + (a.email_subject || '') + ' ' + formAnswers))) errors.push(form ? 'the assembled form answers contain a dash' : 'the assembled email contains a dash');\n  if (/@gmail\\.com/i.test(body + ' ' + formAnswers)) errors.push('the assembled text contains a gmail.com address');\n  const allowed = String(cfg.allowed_links || '').split(',').map((l) => l.trim().toLowerCase()).filter(Boolean);\n  for (const link of body.match(/https?:\\/\\/\\S+/g) || []) {\n    const bare = link.toLowerCase().replace(/^https?:\\/\\/(www\\.)?/, '').replace(/[.,)]+$/, '');\n    if (!allowed.some((al) => bare.startsWith(al))) errors.push('the email carries a link that is not allowed: ' + link);\n  }\n  return { subject: form ? '' : squash(a.email_subject), body, formAnswers, plan, errors };\n}\n\n// ---------- Validate this attempt and decide: package, retry, needs_claude or ai_banned ----------\nconst req = $('Build tailor request').item.json;\nconst trig = $('When asked to tailor a posting').first().json;\nconst cfg = Object.fromEntries($('Read Config tab').all().filter((i) => i.json.key).map((i) => [String(i.json.key).trim(), i.json.value]));\nconst facts = $('Load fact bank').first().json.facts;\nconst picked = $('Pick posting text').first().json;\nconst lf = laneFacts(facts, req.lane);\nconst posting = { company: trig.company, title: trig.title, text: picked.posting_text, companyUnknown: /company unknown/i.test(String(trig.flags ?? '')) };\nlf.answerKind = answerKind(req.lane, posting);\nlf.answerFacts = answerFacts(facts, req.lane, lf.answerKind);\n\n// Both model replies are reduced to one JSON text: Ollama puts it in message.content, Gemini in candidates[0].\nconst content = req.isGemini ? ($json.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join('') : $json.message?.content;\nlet answer = null;\ntry { answer = JSON.parse(content); } catch (e) { answer = null; }\n\n// A quota or rate limit error is not a bad answer: the run stops cleanly and the posting waits, with no retry.\nconst errText = answer ? '' : JSON.stringify($json.error ?? '');\nconst quotaHit = !answer && req.isGemini && /RESOURCE_EXHAUSTED|quota|429|too many requests/i.test(errText);\nconst quotaScope = /per ?day|PerDay/i.test(errText) ? 'daily' : 'minute';\n\nlet check;\nif (!answer) {\n  const why = $json.error?.message ?? $json.error ?? 'the reply was not JSON';\n  check = { ok: false, errors: ['The model call failed or returned no JSON: ' + String(why).slice(0, 200)], aiBanned: false };\n} else {\n  check = validate(lf, cfg, posting, answer, req.mode);\n}\nlet pkg = null;\nif (check.ok) {\n  pkg = assemble(lf, cfg, posting, answer, facts, req.mode);\n  if (pkg.errors.length) check = { ...check, ok: false, errors: pkg.errors };\n}\nconst history = [...req.history, { attempt: req.attempt, model: req.model, ok: check.ok, errors: check.errors }];\nconst maxAttempts = 1 + Number(cfg.validator_retries ?? 1);\n\nlet result;\nif (quotaHit) result = 'quota_exhausted';\nelse if (answer && answer.ai_banned_detected === true) result = 'ai_banned';\nelse if (check.ok) result = 'package';\nelse if (req.attempt < maxAttempts) result = 'retry';\nelse result = 'needs_claude';\n\nreturn { json: {\n  retry: result === 'retry', result, attempt: req.attempt, lane: req.lane, model: req.model, errors: check.errors, history,\n  email_subject: pkg ? pkg.subject : '', email_body: pkg ? pkg.body : '', form_answers: pkg ? pkg.formAnswers : '', mode: req.mode,\n  resume_plan: pkg ? JSON.stringify(pkg.plan) : '',\n  posting_source: picked.posting_source,\n  quota_scope: quotaHit ? quotaScope : ''\n} };\n"
+      }
+    },
+    {
+      "id": "c936682a-3cef-497f-a4a1-e5af43111752",
+      "name": "Ask Qwen to tailor",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        440
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.ollama_url }}/api/chat",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.ollama_body) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "ec6c1f92-0592-4c05-aa43-69c9bffc401d",
+      "name": "Retry or finish",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2160,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.retry }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "44e326d9-4880-450e-a184-bb4de43f740a",
+      "name": "Return tailoring result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2400,
+        400
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Shape what the caller gets back: one item describing the outcome for this posting.\nconst v = $json;\nconst failed = v.history.filter((h) => !h.ok);\nreturn { json: {\n  id: $('When asked to tailor a posting').first().json.id,\n  result: v.result,\n  model: v.model,\n  attempts: v.attempt,\n  // The Gemini call has no node retry, so each attempt is exactly one request (429s included, counted to be safe).\n  requests: v.attempt,\n  lane: v.lane,\n  email_subject: v.email_subject,\n  email_body: v.email_body,\n  form_answers: v.form_answers,\n  mode: v.mode,\n  quota_scope: v.quota_scope,\n  resume_plan: v.resume_plan,\n  posting_source: v.posting_source,\n  validator_notes: v.result === 'package'\n    ? 'Passed on attempt ' + v.attempt + ' with ' + v.model + (failed.length ? '. Attempt 1 failed: ' + failed[0].errors.join(' | ') : '')\n    : v.result === 'ai_banned' ? 'The model found that the posting bans AI written applications'\n    : v.result === 'quota_exhausted' ? 'Stopped on attempt ' + v.attempt + ': the ' + (v.quota_scope === 'daily' ? 'daily' : 'per minute') + ' Gemini quota is used up'\n    : failed.map((h) => 'Attempt ' + h.attempt + ': ' + h.errors.join(' | ')).join(' || '),\n  failed_attempts: failed\n} };\n"
+      }
+    },
+    {
+      "id": "a5ee8c8a-9fe8-4ecd-a1da-1b084fc7919f",
+      "name": "Sticky Note ca313f53",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        300
+      ],
+      "parameters": {
+        "content": "## 1. Gather\nThe caller sends one posting. Config, the fact bank and the live posting page are loaded; the live page is used only when it clearly is the same posting.",
+        "color": 4
+      }
+    },
+    {
+      "id": "c7d7a83f-4c1c-4a28-9d8a-24446a6c57b8",
+      "name": "Sticky Note e2ff3812",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        560
+      ],
+      "parameters": {
+        "content": "## 2. Ask the model\nThe request lists only fact ids for the posting lane, with a JSON schema that allows nothing else. tailor_model in Config picks Qwen on the MacBook or Gemini.",
+        "color": 5
+      }
+    },
+    {
+      "id": "fadc0c82-a59c-4495-a7e9-781fc157db05",
+      "name": "Sticky Note 644dc515",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        816
+      ],
+      "parameters": {
+        "content": "## 3. Check and retry\nThe validator runs every honesty check, including that claims about Raghul use only words from the chosen fact lines. One retry with the failed checks, then needs_claude. A failed Gemini call uses one attempt, and the next attempt waits 5 seconds.",
+        "color": 3
+      }
+    },
+    {
+      "id": "cbddf4f5-545c-4b45-9150-f86ac84bda49",
+      "name": "Log failed step",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1200,
+        -260
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Errors"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $now.toISO() }}",
+            "workflow_name": "={{ $workflow.name }}",
+            "node": "={{ $prevNode.name }}",
+            "error_message": "={{ (typeof $json.error === 'string' ? $json.error : ($json.error?.message ?? JSON.stringify($json.error ?? 'Unknown error'))).slice(0, 500) }}",
+            "execution_url": "={{ $execution.resumeUrl.split('/webhook-waiting')[0] + '/workflow/' + $workflow.id + '/executions/' + $execution.id }}",
+            "query": "={{ [$json.company, $json.title].filter(Boolean).join(' | ') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow_name",
+              "displayName": "workflow_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "node",
+              "displayName": "node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_url",
+              "displayName": "execution_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "query",
+              "displayName": "query",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "85450184-4bd4-4fd8-a167-4fac1bb96fe7",
+      "name": "Alert Slack that error logging failed",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1460,
+        -260
+      ],
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#n8n-errors"
+        },
+        "text": "={{ ':warning: *' + $workflow.name + ' could not log a failed step*\\nError: ' + (typeof $json.error === 'string' ? $json.error : ($json.error?.message ?? 'unknown error')) + '\\nExecution: ' + $execution.resumeUrl.split('/webhook-waiting')[0] + '/workflow/' + $workflow.id + '/executions/' + $execution.id }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "unfurl_links": false
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "executeOnce": true,
+      "credentials": {
+        "slackApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_SLACK_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "d0ba158d-8900-4259-82cd-0d575a446447",
+      "name": "Record alert failure",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1720,
+        -260
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "failed-step",
+              "name": "failedStep",
+              "value": "Alert Slack that error logging failed",
+              "type": "string"
+            },
+            {
+              "id": "delivery-error",
+              "name": "deliveryError",
+              "value": "={{ typeof $json.error === 'string' ? $json.error : ($json.error?.message ?? 'Unknown Slack error') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "20ae48fd-b24a-48fa-bf01-eeb2b3e66e33",
+      "name": "Explain failure handling",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1180,
+        -460
+      ],
+      "parameters": {
+        "content": "## Failure handling\nEvery outside call retries 3 times, except Ask Gemini to tailor: it is tried once per attempt so every request is counted, and a quota error (429) is never retried. After that, its error output lands in Log failed step (Errors tab of Portfolio Data), with Slack told if that write fails. It sits above the main flow so it runs first and the caller always gets the tailoring result.",
+        "color": 7
+      }
+    },
+    {
+      "id": "24bb049d-077f-450b-afd5-7fed033a3524",
+      "name": "Wait 5 seconds before the next attempt",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2160,
+        520
+      ],
+      "parameters": {
+        "amount": 5
+      }
+    }
+  ],
+  "connections": {
+    "When asked to tailor a posting": {
+      "main": [
+        [
+          {
+            "node": "Read Config tab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Config tab": {
+      "main": [
+        [
+          {
+            "node": "Load fact bank",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load fact bank": {
+      "main": [
+        [
+          {
+            "node": "Fetch posting page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch posting page": {
+      "main": [
+        [
+          {
+            "node": "Pick posting text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Pick posting text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick posting text": {
+      "main": [
+        [
+          {
+            "node": "Build tailor request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build tailor request": {
+      "main": [
+        [
+          {
+            "node": "Route to the tailoring model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route to the tailoring model": {
+      "main": [
+        [
+          {
+            "node": "Ask Gemini to tailor",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask Qwen to tailor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Gemini to tailor": {
+      "main": [
+        [
+          {
+            "node": "Validate tailor answer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Validate tailor answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate tailor answer": {
+      "main": [
+        [
+          {
+            "node": "Retry or finish",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Qwen to tailor": {
+      "main": [
+        [
+          {
+            "node": "Validate tailor answer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Validate tailor answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Retry or finish": {
+      "main": [
+        [
+          {
+            "node": "Wait 5 seconds before the next attempt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Return tailoring result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log failed step": {
+      "main": [
+        null,
+        [
+          {
+            "node": "Alert Slack that error logging failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Slack that error logging failed": {
+      "main": [
+        null,
+        [
+          {
+            "node": "Record alert failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 5 seconds before the next attempt": {
+      "main": [
+        [
+          {
+            "node": "Build tailor request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "YOUR_ERROR_WORKFLOW_ID",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "active": false,
+  "description": "Sub-workflow: tailors one posting with Qwen or Gemini (Config tailor_model), validates the package against the fact bank, retries once, returns package, needs_claude or ai_banned."
+}

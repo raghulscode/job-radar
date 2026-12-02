@@ -1,0 +1,962 @@
+{
+  "name": "Portfolio: Radar Triage (WF2)",
+  "nodes": [
+    {
+      "id": "806aad4c-137a-421c-b9e2-2ddf2e54a9c0",
+      "name": "Run full triage by hand",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        340
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "3878c4bf-2420-4371-97ea-9637299f4cbd",
+      "name": "Read Config tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        260,
+        340
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_RADAR_QUEUE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Config"
+        },
+        "options": {}
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "5fb37988-6d79-45b7-aad5-46baf8cd3be7",
+      "name": "Read Queue tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        740,
+        340
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_RADAR_QUEUE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Queue"
+        },
+        "options": {}
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "8b31d70e-4b73-4e89-ada7-efd1bb2212a7",
+      "name": "Triage the queue rows",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        980,
+        340
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// WF2 Triage, daily at 17:00 Hanoi (or by hand). Two tracks since Raghul's change request of 29 Nov:\n//   ours:   our six titles or the same work. Never sent automatically. The best few go on Raghul's daily hand list.\n//   email track: everything else that passes the eligibility gate. Email roles are released to tailoring;\n//           form roles at or above form_min_score get a resume PDF and short answers, a few a day.\n// The Claude pick gate and the score tiers are gone. WF1 sets the track; this run only routes by it.\n// Output: one item per change. kind 'update' carries the Queue fields to write (matched on id),\n// kind 'log' carries a Log tab row.\n\n// ---------- Config ----------\nconst cfg = {};\nfor (const r of $('Read Config tab').all()) {\n  if (r.json.key) cfg[String(r.json.key).trim()] = r.json.value;\n}\nconst num = (key, fallback) => {\n  const n = Number(cfg[key]);\n  return Number.isFinite(n) ? n : fallback;\n};\nconst FLOOR = num('email_track_min_score', 50);\nconst FORM_MIN = num('form_min_score', 65);\nconst OURS_LIST = num('ours_list_size', 5);\nconst FORM_DAILY = num('form_daily_cap', 5);\nconst T50 = num('decay_t50_days', 7);\nconst K = num('decay_k', 2.5);\n// Apply addresses on free mail services (gmail.com and the like) are a red flag: those rows never reach a model.\nconst BLOCKED_DOMAINS = String(cfg.blocked_apply_domains || 'gmail.com, googlemail.com, yahoo.com, outlook.com, hotmail.com, live.com, icloud.com, aol.com, proton.me, protonmail.com, gmx.com, mail.com, yandex.com')\n  .split(',').map((d) => d.trim().toLowerCase()).filter(Boolean);\nconst isFreeMail = (addr) => BLOCKED_DOMAINS.includes(String(addr ?? '').split('@')[1]?.trim().toLowerCase() ?? '');\n// The same title regex WF1 uses, for rows added before tracks existed.\nconst OUR_TITLES = /\\b(ai automation (specialist|engineer|developer)|(?<!\\bat )n8n|workflow automation (developer|engineer|specialist)|ai agents? (builder|developer|engineer))\\b/i;\n\n// ---------- Time: batch ids are Hanoi wall clock time (UTC+7, no daylight saving) ----------\nconst HOUR = 3600 * 1000;\nconst DAY = 24 * HOUR;\nconst nowMs = Date.now();\nconst nowIso = new Date(nowMs).toISOString();\nconst BATCH = new Date(nowMs + 7 * HOUR).toISOString().slice(0, 16).replace('T', ' ');\nconst TODAY = BATCH.slice(0, 10);\n\n// ---------- Decay: effective = fit * 1 / (1 + (age_days / t50) ^ k) ----------\nconst parseDate = (v) => {\n  if (v === undefined || v === null || v === '') return null;\n  const ms = Date.parse(String(v));\n  return Number.isFinite(ms) ? Math.min(ms, nowMs) : null;\n};\nconst effectiveOf = (r) => {\n  const fit = Number(r.fit_score);\n  if (!Number.isFinite(fit)) return 0;\n  const start = parseDate(r.posted_at) ?? parseDate(r.first_seen) ?? nowMs;\n  const age = (nowMs - start) / DAY;\n  return Math.round(fit * (1 / (1 + Math.pow(Math.max(0, age) / T50, K))) * 10) / 10;\n};\n\n// ---------- Status groups ----------\nconst TERMINAL = new Set(['sent', 'rejected', 'form_done', 'evicted', 'expired', 'dropped', 'hand_applied', 'hand_skipped']);\n// Statuses from before the two tracks. Rows still in them are routed again as if new.\nconst LEGACY = new Set(['tier_a_open', 'gate_wait', 'claude_pick', 'form_todo']);\n// Open rows that expire when their score decays below the line for their kind.\n// tailoring is never expired: a model is working on it.\nconst EXPIRABLE = new Set(['ours_list', 'ours_pool', 'released', 'form_pool', 'form_released', 'package_ready', 'awaiting_approval', 'form_ready', 'needs_claude']);\n\n// ---------- Change tracking: only fields that really change are written back ----------\nconst rows = $('Read Queue tab').all().map((i) => i.json).filter((r) => r && r.id);\nconst patches = new Map();\nconst logs = [];\nconst set = (r, field, value) => {\n  if (String(r[field] ?? '') === String(value ?? '')) return;\n  r[field] = value;\n  if (!patches.has(r.id)) patches.set(r.id, { id: r.id });\n  patches.get(r.id)[field] = value;\n};\nconst log = (action, r, detail) => logs.push({ action, id: r ? r.id : '', company: r ? r.company : '', detail });\nconst counts = { skipped: 0, dropped: 0, expired: 0, ours_list: 0, ours_pool: 0, released: 0, form_pool: 0, form_released: 0, legacy_rerouted: 0 };\nconst isEmailRole = (r) => r.apply_method === 'email' && String(r.apply_target ?? '').includes('@');\nconst isOurs = (r) => r.track === 'ours';\n\n// 0. claude_pick skip (Claude's red flag call) drops a row for good, whatever open status it is in.\nfor (const r of rows) {\n  if (String(r.claude_pick).trim().toLowerCase() !== 'skip' || TERMINAL.has(r.status) || r.status === 'tailoring') continue;\n  log('skipped', r, 'Claude marked skip while ' + r.status + '; the row is dropped');\n  set(r, 'status', 'dropped');\n  counts.skipped++;\n}\n\n// 1. Rows from before the tracks: route them again, and give a track to any row that has none.\nfor (const r of rows) {\n  if (TERMINAL.has(r.status)) continue;\n  if (!r.track) {\n    const match = OUR_TITLES.test(String(r.title ?? ''));\n    set(r, 'track', 'ours');\n    set(r, 'track_reason', match ? 'Title matches one of our six track titles' : 'Added before the track check, so the role stays ours');\n  }\n  if (LEGACY.has(r.status)) {\n    log('rerouted', r, 'Status ' + r.status + ' is from before the two tracks; routed again on the ' + r.track + ' track');\n    r.status = 'new';\n    counts.legacy_rerouted++;\n  }\n}\n\n// 2. Recompute the effective score of every row that is still in play.\nfor (const r of rows) {\n  if (TERMINAL.has(r.status)) continue;\n  set(r, 'effective_score', effectiveOf(r));\n}\n\n// 3. Expire open rows that decayed below their line: form roles on the email track need form_min_score, the rest the floor.\nconst lineFor = (r) => (!isOurs(r) && !isEmailRole(r) ? FORM_MIN : FLOOR);\nfor (const r of rows) {\n  if (!EXPIRABLE.has(r.status)) continue;\n  if (Number(r.effective_score) < lineFor(r)) {\n    log('expired', r, 'Effective score ' + r.effective_score + ' fell below ' + lineFor(r) + ' while ' + r.status);\n    set(r, 'status', 'expired');\n    counts.expired++;\n  }\n}\n\n// 4. Route the new rows by track. The eligibility gate: the score floor for both tracks; for the email track also no AI ban,\n// no free mail apply address, and form_min_score for form roles. (WF1 already applied the country rules and the 30 day company rule.)\nconst drop = (r, why) => {\n  set(r, 'status', 'dropped');\n  set(r, 'triage_batch', BATCH);\n  counts.dropped++;\n  if (why) log('dropped', r, why);\n};\nfor (const r of rows) {\n  if (r.status !== 'new') continue;\n  const eff = Number(r.effective_score);\n  set(r, 'tier', '');\n  if (eff < FLOOR) { drop(r, ''); continue; } // most drops; the daily summary counts them\n  if (isOurs(r)) {\n    set(r, 'status', 'ours_pool');\n    set(r, 'triage_batch', BATCH);\n    continue;\n  }\n  if (String(r.ai_banned).toLowerCase() === 'yes') { drop(r, 'Email track, but the posting bans AI written applications'); continue; }\n  if (isFreeMail(r.apply_target)) { drop(r, 'Email track, but the apply address is a free mail account'); continue; }\n  if (isEmailRole(r)) {\n    set(r, 'status', 'released');\n    set(r, 'triage_batch', BATCH);\n    counts.released++;\n    log('released', r, 'Email track email role at ' + eff + ', released to tailoring');\n    continue;\n  }\n  if (eff < FORM_MIN) { drop(r, 'Email track form role at ' + eff + ', below form_min_score ' + FORM_MIN); continue; }\n  set(r, 'status', 'form_pool');\n  set(r, 'triage_batch', BATCH);\n}\n\n// 5. Our daily hand list: the best OURS_LIST roles of our track, whatever the apply method; the rest wait in the pool.\nconst ours = rows.filter((r) => r.status === 'ours_list' || r.status === 'ours_pool');\nours.sort((a, b) => Number(b.effective_score) - Number(a.effective_score) || String(a.first_seen).localeCompare(String(b.first_seen)));\nours.forEach((r, i) => {\n  const onList = i < OURS_LIST;\n  if (onList && r.status !== 'ours_list') log('ours_list', r, 'On the hand list at ' + r.effective_score);\n  set(r, 'status', onList ? 'ours_list' : 'ours_pool');\n  counts[onList ? 'ours_list' : 'ours_pool']++;\n});\n\n// 6. Form packages: at most FORM_DAILY email track form roles are released per Hanoi day, best first.\nconst releasedToday = rows.filter((r) => !isOurs(r) && !isEmailRole(r) && String(r.triage_batch).slice(0, 10) === TODAY &&\n  ['form_released', 'tailoring', 'package_ready', 'form_ready', 'needs_claude'].includes(r.status)).length;\nconst formPool = rows.filter((r) => r.status === 'form_pool');\nformPool.sort((a, b) => Number(b.effective_score) - Number(a.effective_score) || String(a.first_seen).localeCompare(String(b.first_seen)));\nformPool.slice(0, Math.max(0, FORM_DAILY - releasedToday)).forEach((r) => {\n  set(r, 'status', 'form_released');\n  set(r, 'triage_batch', BATCH);\n  counts.form_released++;\n  log('form_released', r, 'Email track form role at ' + r.effective_score + ', released for a resume PDF and short answers');\n});\n\ncounts.form_pool = rows.filter((r) => r.status === 'form_pool').length;\n\n// ---------- Output ----------\nconst out = [];\nfor (const p of patches.values()) out.push({ json: { kind: 'update', data: { ...p, updated_at: nowIso } } });\nconst summary = Object.entries(counts).filter(([, v]) => v > 0).map(([k, v]) => k + ' ' + v).join(', ') || 'nothing changed';\nlog('triage_run', null, 'Batch ' + BATCH + ': ' + summary);\nfor (const l of logs) out.push({ json: { kind: 'log', data: { timestamp: nowIso, ...l } } });\nreturn out;\n"
+      }
+    },
+    {
+      "id": "4640f1cc-00ba-4b8e-bb5a-3636c07f7716",
+      "name": "Split Queue changes from Log rows",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1220,
+        340
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "Queue change",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "update",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "Log row",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.kind }}",
+                    "rightValue": "log",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7254ed12-bda1-4bf3-b6ec-022a372e457f",
+      "name": "Keep only the changed Queue fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1460,
+        220
+      ],
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ JSON.stringify($json.data) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "4b6004ea-4116-48d6-a8a8-a6ca896209e3",
+      "name": "Write changes to Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1700,
+        220
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_RADAR_QUEUE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Queue"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "effective_score",
+              "displayName": "effective_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tier",
+              "displayName": "tier",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "triage_batch",
+              "displayName": "triage_batch",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "claude_pick",
+              "displayName": "claude_pick",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "track",
+              "displayName": "track",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "track_reason",
+              "displayName": "track_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "a415bd74-dfbb-4833-985d-22d540115a2d",
+      "name": "Write Log rows",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1460,
+        460
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_RADAR_QUEUE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $json.data.timestamp }}",
+            "workflow": "={{ $workflow.name }}",
+            "action": "={{ $json.data.action }}",
+            "id": "={{ $json.data.id }}",
+            "company": "={{ $json.data.company }}",
+            "detail": "={{ $json.data.detail }}",
+            "gmail_message_id": "",
+            "execution_url": "={{ $execution.resumeUrl.split('/webhook-waiting')[0] + '/workflow/' + $workflow.id + '/executions/' + $execution.id }}"
+          },
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "company",
+              "displayName": "company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detail",
+              "displayName": "detail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "gmail_message_id",
+              "displayName": "gmail_message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_url",
+              "displayName": "execution_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "3d222331-dc88-456d-825e-f2850fc20473",
+      "name": "Explain when triage runs",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -120
+      ],
+      "parameters": {
+        "content": "## 1. When it runs\nTriage runs daily at 17:00 Hanoi, after Job Radar, or by hand.",
+        "color": 4
+      }
+    },
+    {
+      "id": "49c45143-cefc-4e32-8bce-c88c7ba205af",
+      "name": "Explain reading the queue",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        480,
+        60
+      ],
+      "parameters": {
+        "content": "## 2. Read\nThresholds come from the Config tab and every role comes from the Queue tab.",
+        "color": 5
+      }
+    },
+    {
+      "id": "ce036ca4-f363-4028-8ca8-3ed875d4a3c9",
+      "name": "Explain triage rules",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        940,
+        540
+      ],
+      "parameters": {
+        "content": "## 3. Triage\nScores decay and new rows are routed by track. Our track roles fill the daily hand list of the best 5; email track email roles go to tailoring, and up to 5 form roles a day at 65 or more get a resume PDF and short answers. Rows under 50 are dropped.",
+        "color": 3
+      }
+    },
+    {
+      "id": "6a84b0fc-f45d-45d7-b9fa-a14ad0ec663a",
+      "name": "Explain writing changes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        -60
+      ],
+      "parameters": {
+        "content": "## 4. Write\nOnly changed fields go back to the Queue, matched on id. Releases, drops with a reason, expiries and a run summary go to the Log tab.",
+        "color": 2
+      }
+    },
+    {
+      "id": "38bd9a55-a257-41d3-9f24-01fd84f63ce5",
+      "name": "Log failed step",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1460,
+        760
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Errors"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $now.toISO() }}",
+            "workflow_name": "={{ $workflow.name }}",
+            "node": "={{ $prevNode.name }}",
+            "error_message": "={{ typeof $json.error === 'string' ? $json.error : ($json.error?.message ?? JSON.stringify($json.error ?? 'Unknown error')) }}",
+            "execution_url": "={{ $execution.resumeUrl.split('/webhook-waiting')[0] + '/workflow/' + $workflow.id + '/executions/' + $execution.id }}",
+            "query": "={{ [$json.company, $json.title].filter(Boolean).join(' | ') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow_name",
+              "displayName": "workflow_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "node",
+              "displayName": "node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_url",
+              "displayName": "execution_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "query",
+              "displayName": "query",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "9ee00c61-4491-4a01-9bb5-5d6e6de96b73",
+      "name": "Alert Slack that error logging failed",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1720,
+        760
+      ],
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#n8n-errors"
+        },
+        "text": "={{ ':warning: *' + $workflow.name + ' could not log a failed step*\\nError: ' + (typeof $json.error === 'string' ? $json.error : ($json.error?.message ?? 'unknown error')) + '\\nExecution: ' + $execution.resumeUrl.split('/webhook-waiting')[0] + '/workflow/' + $workflow.id + '/executions/' + $execution.id }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "unfurl_links": false
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "executeOnce": true,
+      "credentials": {
+        "slackApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_SLACK_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "f039bf17-a1b2-4a55-bb36-b7dac0458f7b",
+      "name": "Record alert failure",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1980,
+        760
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "failed-step",
+              "name": "failedStep",
+              "value": "Alert Slack that error logging failed",
+              "type": "string"
+            },
+            {
+              "id": "delivery-error",
+              "name": "deliveryError",
+              "value": "={{ typeof $json.error === 'string' ? $json.error : ($json.error?.message ?? 'Unknown Slack error') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e03cdbe1-f173-4766-bd39-c99f6bbb92c5",
+      "name": "Explain failure handling",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1440,
+        960
+      ],
+      "parameters": {
+        "content": "## Failure handling\nEvery outside call retries 3 times, then its error output lands in Log failed step, which writes to the Errors tab of Portfolio Data. If that write fails too, Slack #n8n-errors is told.",
+        "color": 7
+      }
+    },
+    {
+      "id": "7afd19c5-1157-4762-9cf9-99f52bf8c2c8",
+      "name": "Check every 15 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -720,
+        120
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "20dc8594-a6bc-4b09-822b-b275fc7be279",
+      "name": "Check if today's triage is due",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -480,
+        120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Triage runs once a day, at or after 17:00 Hanoi, and only once Job Radar has handed over today's roles.\nconst now = DateTime.now().setZone('Asia/Ho_Chi_Minh');\nconst today = now.toFormat('yyyy-LL-dd');\nconst state = $getWorkflowStaticData('global');\nif (now.hour < 17 || state.lastRunDay === today) return [];\n// Remember the first due check of the day, so the wait for Job Radar is limited to 3 hours.\nif (state.firstCheckDay !== today) { state.firstCheckDay = today; state.firstCheckAt = now.toMillis(); }\nreturn [{ json: { run_day: today } }];"
+      }
+    },
+    {
+      "id": "e3f2585b-de4b-470b-b088-07c94d4b382c",
+      "name": "Read Log tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        -240,
+        120
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_RADAR_QUEUE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Log"
+        },
+        "options": {}
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "dd985d10-7799-45cf-b78e-704885f4ec92",
+      "name": "Check if Job Radar handed over today",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        120
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// WF1 writes an intake_run Log row each time Job Radar hands over roles. Wait for today's row,\n// but never more than 3 hours after the first due check, so decay and expiry still run on a day Job Radar fails.\nconst now = DateTime.now().setZone('Asia/Ho_Chi_Minh');\nconst today = now.toFormat('yyyy-LL-dd');\nconst state = $getWorkflowStaticData('global');\nconst handed = $('Read Log tab').all().some((i) => i.json.action === 'intake_run' &&\n  DateTime.fromISO(String(i.json.timestamp ?? '')).setZone('Asia/Ho_Chi_Minh').toFormat('yyyy-LL-dd') === today);\nconst waitedHours = state.firstCheckAt ? (now.toMillis() - state.firstCheckAt) / 3600000 : 0;\nif (!handed && waitedHours < 3) return [];\nstate.lastRunDay = today;\nreturn [{ json: { run_day: today, reason: handed ? 'Job Radar handed over roles today' : 'No intake row after 3 hours, so triage runs without it' } }];"
+      }
+    },
+    {
+      "id": "705190e8-0942-453a-9723-86d3d34cb805",
+      "name": "Explain the daily start",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -120
+      ],
+      "parameters": {
+        "content": "## Daily start\nA check every 15 minutes starts triage once a day after 17:00 Hanoi, as soon as WF1's intake_run Log row shows Job Radar handed over today, or after 3 hours without it.",
+        "height": 220,
+        "width": 900
+      }
+    }
+  ],
+  "connections": {
+    "Run full triage by hand": {
+      "main": [
+        [
+          {
+            "node": "Read Config tab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Config tab": {
+      "main": [
+        [
+          {
+            "node": "Read Queue tab",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Queue tab": {
+      "main": [
+        [
+          {
+            "node": "Triage the queue rows",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Queue changes from Log rows": {
+      "main": [
+        [
+          {
+            "node": "Keep only the changed Queue fields",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Write Log rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep only the changed Queue fields": {
+      "main": [
+        [
+          {
+            "node": "Write changes to Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log failed step": {
+      "main": [
+        null,
+        [
+          {
+            "node": "Alert Slack that error logging failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Slack that error logging failed": {
+      "main": [
+        null,
+        [
+          {
+            "node": "Record alert failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write changes to Queue": {
+      "main": [
+        null,
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Log rows": {
+      "main": [
+        null,
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Triage the queue rows": {
+      "main": [
+        [
+          {
+            "node": "Split Queue changes from Log rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check every 15 minutes": {
+      "main": [
+        [
+          {
+            "node": "Check if today's triage is due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check if today's triage is due": {
+      "main": [
+        [
+          {
+            "node": "Read Log tab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Log tab": {
+      "main": [
+        [
+          {
+            "node": "Check if Job Radar handed over today",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check if Job Radar handed over today": {
+      "main": [
+        [
+          {
+            "node": "Read Config tab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "YOUR_ERROR_WORKFLOW_ID",
+    "timezone": "Asia/Ho_Chi_Minh"
+  },
+  "active": false,
+  "description": "WF2: daily 17:00 triage of Radar Queue (decay, tiers, expiry, form list cap of 5) plus an hourly Claude pick gate check that releases Tier B email rows."
+}

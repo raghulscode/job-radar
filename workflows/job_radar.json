@@ -1,0 +1,1994 @@
+{
+  "name": "Portfolio: Job Radar",
+  "nodes": [
+    {
+      "parameters": {
+        "jsCode": "return ['n8n', 'AI automation', 'developer advocate', 'growth marketing'].map((q) => ({ json: { q } }));"
+      },
+      "id": "1a0485e3-8704-4599-b10c-72f257a8aad0",
+      "name": "Set search queries",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        784
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://himalayas.app/jobs/api/search",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "={{ $json.q }}"
+            },
+            {
+              "name": "country",
+              "value": "VN"
+            },
+            {
+              "name": "sort",
+              "value": "recent"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "49885972-b978-4ec1-8ea8-0a41bbc0b8e7",
+      "name": "Fetch jobs from Himalayas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        480
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "th-source",
+              "name": "source",
+              "value": "Himalayas",
+              "type": "string"
+            },
+            {
+              "id": "th-query",
+              "name": "query",
+              "value": "={{ (() => { try { return $('Set search queries').item.json.q } catch (e) { return $('Set search queries').all()[$itemIndex]?.json.q ?? '' } })() }}",
+              "type": "string"
+            },
+            {
+              "id": "th-payload",
+              "name": "payload",
+              "value": "={{ $json }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "05a6d50e-e4ec-4f6e-9497-34be016b99d6",
+      "name": "Tag Himalayas reply",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        672,
+        368
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://remotive.com/api/remote-jobs",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "limit",
+              "value": "100"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5df5a7a5-9912-4ffa-abc2-3e763ca8582f",
+      "name": "Fetch jobs from Remotive",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        784
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "tr-source",
+              "name": "source",
+              "value": "Remotive",
+              "type": "string"
+            },
+            {
+              "id": "tr-query",
+              "name": "query",
+              "value": "all queries",
+              "type": "string"
+            },
+            {
+              "id": "tr-payload",
+              "name": "payload",
+              "value": "={{ $json }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2c706ccb-2e2d-485e-bb20-73921abf6944",
+      "name": "Tag Remotive reply",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        672,
+        704
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://serpapi.com/search.json",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "serpApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "engine",
+              "value": "google_jobs"
+            },
+            {
+              "name": "q",
+              "value": "={{ $json.q }} remote"
+            },
+            {
+              "name": "hl",
+              "value": "en"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a2fb7018-c4b1-4522-ba0d-6afb802742ba",
+      "name": "Fetch jobs from SerpApi",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        448,
+        1072
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "serpApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_SERPAPI_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ts-source",
+              "name": "source",
+              "value": "SerpApi",
+              "type": "string"
+            },
+            {
+              "id": "ts-query",
+              "name": "query",
+              "value": "={{ (() => { try { return $('Set search queries').item.json.q } catch (e) { return $('Set search queries').all()[$itemIndex]?.json.q ?? '' } })() }}",
+              "type": "string"
+            },
+            {
+              "id": "ts-payload",
+              "name": "payload",
+              "value": "={{ $json }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "099301d9-c825-4fbf-ac78-c835cb206d4b",
+      "name": "Tag SerpApi reply",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        672,
+        992
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Errors"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $now.toISO() }}",
+            "workflow_name": "={{ $workflow.name }}",
+            "node": "={{ $prevNode.name }}",
+            "error_message": "={{ typeof $json.error === 'string' ? $json.error : ($json.error?.message ?? JSON.stringify($json.error ?? 'Unknown error')) }}",
+            "execution_url": "={{ $execution.resumeUrl.split('/webhook-waiting')[0] + '/workflow/' + $workflow.id + '/executions/' + $execution.id }}",
+            "query": "={{ $json.query ?? ($prevNode.name.startsWith('Fetch jobs') ? $('Set search queries').item.json.q : ($prevNode.name === 'Post top picks to Slack' ? 'top picks message' : '')) }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow_name",
+              "displayName": "workflow_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "node",
+              "displayName": "node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_url",
+              "displayName": "execution_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "query",
+              "displayName": "query",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8248a8e0-1488-435f-a45a-cddf0ee75173",
+      "name": "Log failed step",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3264,
+        512
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "numberInputs": 3
+      },
+      "id": "3463acc2-6446-4763-bb99-19e4c4e52b76",
+      "name": "Collect replies from all sources",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        896,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const strip = (html) => String(html ?? '')\n  .replace(/<(script|style)[^>]*>[\\s\\S]*?<\\/\\1>/gi, ' ')\n  .replace(/<br\\s*\\/?>|<\\/(p|li|div|h[1-6])>/gi, '\\n')\n  .replace(/<[^>]+>/g, ' ')\n  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')\n  .replace(/&quot;/g, '\"').replace(/&#39;|&#x27;|&rsquo;|&lsquo;/g, \"'\")\n  .replace(/[ \\t]+/g, ' ').replace(/\\s*\\n\\s*/g, '\\n').trim()\n  .slice(0, 3000);\nconst norm = (s) => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();\n// Every country name in a Himalayas location list, uncut, so Radar Intake can check for Vietnam.\nconst placeNames = (list) => (Array.isArray(list) ? list.map((l) => (typeof l === 'string' ? l : l?.name ?? '')).filter(Boolean) : []);\nconst joinPlaces = (list) => {\n  if (!Array.isArray(list) || list.length === 0) return 'Worldwide';\n  const names = placeNames(list);\n  return names.length > 12 ? names.slice(0, 12).join(', ') + ' and ' + (names.length - 12) + ' more' : names.join(', ');\n};\n\n// Remotive is fetched once with no search term, so each job is matched to a query by whole word.\nconst WORDS = [['n8n', 'n8n'], ['automation', 'AI automation'], ['ai', 'AI automation'], ['advocate', 'developer advocate'], ['growth', 'growth marketing'], ['marketing', 'growth marketing']];\nconst matchQuery = (j) => {\n  const hay = [j.title, ...(Array.isArray(j.tags) ? j.tags : []), j.category].join(' ');\n  const hit = WORDS.find(([w]) => new RegExp('\\\\b' + w + '\\\\b', 'i').test(hay));\n  return hit ? hit[1] : null;\n};\n\n// SerpApi jobs placed in a US city or state are dropped unless the location also says Anywhere or Remote.\nconst STATES = ['Alabama', 'Alaska', 'Arizona', 'Arkansas', 'California', 'Colorado', 'Connecticut', 'Delaware', 'Florida', 'Georgia', 'Hawaii', 'Idaho', 'Illinois', 'Indiana', 'Iowa', 'Kansas', 'Kentucky', 'Louisiana', 'Maine', 'Maryland', 'Massachusetts', 'Michigan', 'Minnesota', 'Mississippi', 'Missouri', 'Montana', 'Nebraska', 'Nevada', 'New Hampshire', 'New Jersey', 'New Mexico', 'New York', 'North Carolina', 'North Dakota', 'Ohio', 'Oklahoma', 'Oregon', 'Pennsylvania', 'Rhode Island', 'South Carolina', 'South Dakota', 'Tennessee', 'Texas', 'Utah', 'Vermont', 'Virginia', 'Washington', 'West Virginia', 'Wisconsin', 'Wyoming', 'District of Columbia'];\nconst CODES = ['AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY', 'DC'];\nconst CITIES = ['New York City', 'NYC', 'Los Angeles', 'Chicago', 'Houston', 'Phoenix', 'Philadelphia', 'San Antonio', 'San Diego', 'Dallas', 'San Jose', 'Austin', 'Jacksonville', 'San Francisco', 'Columbus', 'Charlotte', 'Indianapolis', 'Seattle', 'Denver', 'Boston', 'Nashville', 'Detroit', 'Portland', 'Las Vegas', 'Atlanta', 'Miami', 'Minneapolis', 'Pittsburgh', 'Raleigh', 'Salt Lake City'];\nconst namesRe = new RegExp('\\\\b(' + [...STATES, ...CITIES].join('|') + ')\\\\b', 'i');\nconst codesRe = new RegExp(',\\\\s*(' + CODES.join('|') + ')\\\\b');\nconst isUsPlace = (loc) => {\n  const s = String(loc ?? '');\n  if (/anywhere|remote/i.test(s)) return false;\n  return namesRe.test(s) || codesRe.test(s);\n};\n\n// Posting date for the age decay in Radar Queue, as an ISO string, or '' when the source gives none.\n// Himalayas sends unix seconds, Remotive sends an ISO date without a time zone (UTC), SerpApi sends text like \"3 days ago\".\nconst toIso = (ms) => (Number.isFinite(ms) && ms > 0 ? new Date(Math.min(ms, Date.now())).toISOString() : '');\nconst fromUnix = (s) => toIso(Number(s) * 1000);\nconst fromIsoUtc = (s) => (s ? toIso(Date.parse(/[zZ]|[+-]\\d\\d:?\\d\\d$/.test(s) ? s : s + 'Z')) : '');\nconst fromAgo = (s) => {\n  const m = String(s ?? '').toLowerCase().match(/(\\d+)\\+?\\s*(minute|hour|day|week|month)s?\\s+ago/);\n  if (!m) return /just posted|today/.test(String(s ?? '').toLowerCase()) ? toIso(Date.now()) : '';\n  const unit = { minute: 6e4, hour: 36e5, day: 864e5, week: 6048e5, month: 2592e6 }[m[2]];\n  return toIso(Date.now() - Number(m[1]) * unit);\n};\n\nconst out = [];\nconst seen = new Set();\nfor (const item of $input.all()) {\n  const { source, query, payload } = item.json;\n  // Error output items and SerpApi 'no results' replies both carry an error field: treat them as zero jobs.\n  if (!payload || payload.error) continue;\n  let jobs = [];\n  if (source === 'Himalayas') {\n    jobs = (payload.jobs ?? []).map((j) => ({ title: j.title, company: j.companyName, location: joinPlaces(j.locationRestrictions), description: strip(j.description || j.excerpt), apply_link: j.applicationLink || j.guid || '', posted_at: fromUnix(j.pubDate), countries: placeNames(j.locationRestrictions).join(', ') }));\n  } else if (source === 'Remotive') {\n    for (const j of payload.jobs ?? []) {\n      const q = matchQuery(j);\n      if (!q) continue;\n      jobs.push({ title: j.title, company: j.company_name, location: j.candidate_required_location || 'Not stated', description: strip(j.description), apply_link: j.url || '', posted_at: fromIsoUtc(j.publication_date), query: q });\n    }\n  } else if (source === 'SerpApi') {\n    for (const j of payload.jobs_results ?? []) {\n      if (isUsPlace(j.location)) continue;\n      jobs.push({ title: j.title, company: j.company_name, location: j.location || 'Not stated', description: strip(j.description), apply_link: j.apply_options?.[0]?.link || j.share_link || '', posted_at: fromAgo(j.detected_extensions?.posted_at) });\n    }\n  }\n  for (const job of jobs) {\n    if (!job.title || !job.company) continue;\n    const key = norm(job.company) + '|' + norm(job.title);\n    if (seen.has(key)) continue;\n    seen.add(key);\n    out.push({ json: { job_id: 'J' + (out.length + 1), ...job, source, query: job.query || query } });\n  }\n}\nreturn out;"
+      },
+      "id": "c5d60db5-ecf4-4b3b-ac37-c3980c39ba26",
+      "name": "Merge all sources",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Score each of the {{ $json.jobs.length }} job postings below for the candidate. Return one object per posting in the scores array, with job_id copied exactly from the posting.\n\n{{ $json.jobs.map((j) => 'Job ID: ' + j.job_id + '\\nTitle: ' + j.title + '\\nCompany: ' + j.company + '\\nLocation: ' + j.location + '\\nSource: ' + j.source + '\\nDescription:\\n' + j.description).join('\\n\\n#####\\n\\n') }}",
+        "hasOutputParser": true,
+        "needsFallback": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You score batches of remote job postings for one candidate and return only the JSON the parser asks for: a scores array with exactly one object per posting.\n\nCANDIDATE PROFILE\nIT student in Hanoi, Vietnam. Builds n8n automations and AI agents (Gemini, Claude, MCP), JavaScript and Next.js. Also writes content. Looking for remote contract or part time work open to Vietnam.\n\nRUBRIC FOR EACH POSTING\n1. Eligibility is a gate. If the posting excludes Vietnam or requires US residence, set worldwide_ok to \"false\" and score to 0.\n2. Otherwise score out of 100: skills match 40, seniority fit 20 (entry or mid level, no hard requirement of 5 or more years), time zone overlap 15 (the candidate covers 8am to 1pm US Eastern from Hanoi), contract or part time friendly 15, pay stated 10.\n3. worldwide_ok is \"true\" when the posting is open worldwide or includes Vietnam or Asia, \"false\" when it excludes Vietnam, and \"unclear\" when the posting does not say.\n4. lane is exactly one of: AI/Automation, Growth/Content, BD/Sales.\n5. reasons: exactly two short strings explaining the score.\n6. red_flags: short strings for anything worrying, or an empty array.\n7. first_line: one sentence the candidate could open an application with. Use only facts from the profile. Never invent experience, numbers or employers.\n8. job_id: copy the Job ID of the posting exactly. Score every posting once and do not skip any.\n\nWrite in plain English and never use dashes of any kind."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "9b0d97e0-fa1c-4174-9f8c-d5caa21a32c5",
+      "name": "Score fit with Gemini",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        1792,
+        224
+      ],
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash",
+        "options": {
+          "maxOutputTokens": 16384,
+          "temperature": 0.2
+        }
+      },
+      "id": "65a1c813-c4d7-4fef-aced-e041d3486d05",
+      "name": "Use Gemini Flash model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1808,
+        448
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GEMINI_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"scores\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"job_id\": { \"type\": \"string\" },\n          \"score\": { \"type\": \"number\", \"minimum\": 0, \"maximum\": 100 },\n          \"lane\": { \"type\": \"string\", \"enum\": [\"AI/Automation\", \"Growth/Content\", \"BD/Sales\"] },\n          \"worldwide_ok\": { \"enum\": [\"true\", \"false\", \"unclear\", true, false] },\n          \"reasons\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n          \"red_flags\": { \"type\": \"array\", \"items\": { \"type\": \"string\" } },\n          \"first_line\": { \"type\": \"string\" }\n        },\n        \"required\": [\"job_id\", \"score\", \"lane\", \"worldwide_ok\", \"reasons\", \"red_flags\", \"first_line\"]\n      }\n    }\n  },\n  \"required\": [\"scores\"]\n}"
+      },
+      "id": "8c3f93fb-d6ee-4ac9-b2f6-5f547870d660",
+      "name": "Parse fit score JSON",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1936,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Jobs"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "found_on": "={{ $json.found_on }}",
+            "source": "={{ $json.source }}",
+            "score": "={{ $json.score }}",
+            "lane": "={{ $json.lane }}",
+            "worldwide_ok": "={{ $json.worldwide_ok }}",
+            "title": "={{ $json.title }}",
+            "company": "={{ $json.company }}",
+            "location": "={{ $json.location }}",
+            "apply_link": "={{ $json.apply_link }}",
+            "reasons": "={{ $json.reasons }}",
+            "red_flags": "={{ $json.red_flags }}",
+            "first_line": "={{ $json.first_line }}",
+            "status": "={{ $json.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "found_on",
+              "displayName": "found_on",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lane",
+              "displayName": "lane",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "worldwide_ok",
+              "displayName": "worldwide_ok",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "company",
+              "displayName": "company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "location",
+              "displayName": "location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "apply_link",
+              "displayName": "apply_link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reasons",
+              "displayName": "reasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "red_flags",
+              "displayName": "red_flags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "first_line",
+              "displayName": "first_line",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "286f753f-f253-4b48-9f6d-74ea7d3b9828",
+      "name": "Log jobs to Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2368,
+        -32
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "score-70",
+              "leftValue": "={{ $json.score }}",
+              "rightValue": 70,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            },
+            {
+              "id": "ww-true",
+              "leftValue": "={{ $json.worldwide_ok }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a62ad10c-36dc-4636-a1a2-d815d8f2d4b1",
+      "name": "Keep strong worldwide fits",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.3,
+      "position": [
+        2368,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "sortFieldsUi": {
+          "sortField": [
+            {
+              "fieldName": "score",
+              "order": "descending"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3aeeb443-b88d-4dc0-84dc-bbf7e8dcfe93",
+      "name": "Sort picks by score",
+      "type": "n8n-nodes-base.sort",
+      "typeVersion": 1,
+      "position": [
+        2592,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "maxItems": 3
+      },
+      "id": "f20ddca2-5072-4c83-b838-e96e816c91a1",
+      "name": "Keep top 3 picks",
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        2816,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#job-radar"
+        },
+        "text": "=*Job Radar top picks for {{ $now.toFormat('d LLL yyyy') }}*\n\n{{ $input.all().map((i, n) => (n + 1) + '. *' + i.json.title + '* at ' + i.json.company + ' (' + i.json.source + ', score ' + i.json.score + ')\\n' + i.json.first_reason + '\\n' + i.json.apply_link).join('\\n\\n') }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "unfurl_links": false
+        }
+      },
+      "id": "c272e046-ae4c-4871-85ec-cf46e955cd9f",
+      "name": "Post top picks to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.7,
+      "position": [
+        3040,
+        336
+      ],
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "slackApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_SLACK_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r-what",
+              "name": "failedStep",
+              "value": "Log failed step",
+              "type": "string"
+            },
+            {
+              "id": "r-error",
+              "name": "deliveryError",
+              "value": "={{ typeof $json.error === 'string' ? $json.error : ($json.error?.message ?? 'Unknown Sheets error') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "eab4ec58-3d8b-48c1-9442-b74a51ae79d3",
+      "name": "Record error log failure",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        3488,
+        512
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Sources\nFour queries go to Himalayas (open to Vietnam, newest first) and to SerpApi with the word remote added, while Remotive is fetched once per run and matched to the queries by whole word during cleaning. Failed requests go to Log failed step, and each fetch always passes on at least one item so every tag node runs exactly once.",
+        "color": 4
+      },
+      "id": "85300bb4-9b47-410c-8cac-151f19c1f531",
+      "name": "Explain sources",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        192,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## SerpApi\nSerpApi Google Jobs is the third source, using your SerpApi credential with the word remote added to each query. If it fails, the failure is logged and the other two sources carry on.",
+        "color": 6
+      },
+      "id": "7180b952-0acf-4614-97e3-156257e12122",
+      "name": "Explain SerpApi source",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        400,
+        1232
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Clean\nAll replies become one item per job with shared fields, jobs on more than one board are kept once, and SerpApi jobs in a US city or state are dropped unless they say Anywhere or Remote. Jobs already in the seen jobs data table and jobs with US only or clearance language are skipped, and only jobs that were scored or dropped here get remembered.",
+        "color": 5
+      },
+      "id": "545fe7da-d208-4bd3-9712-855739771221",
+      "name": "Explain cleaning",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1072,
+        -48
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Score\nGemini 3.5 Flash scores 10 jobs per request, 7 seconds apart, and every score is matched back to its job by job_id; if a call fails, the same batch goes to the Gemini 3.5 Flash Lite backup. A batch rate limited on both waits 60 seconds and retries up to 3 times, then its jobs are logged as Needs review and left out of the seen jobs table, so the next run scores them again.",
+        "color": 3
+      },
+      "id": "f446c7b6-2942-41eb-a5a2-083b43b74ee6",
+      "name": "Explain scoring",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1760,
+        -256
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Log and alert\nEvery job goes to the Jobs tab. Jobs scoring 70 or more that are open worldwide are sorted, and the top 3 go to Slack in one message.",
+        "color": 2
+      },
+      "id": "eb177ec4-a2ac-4440-8ceb-fdf3dd72cdab",
+      "name": "Explain logging and alert",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2560,
+        -64
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Failure handling\nEvery error output lands in Log failed step, which writes the node, query, error and timestamp to the Errors tab. Whole workflow failures go to Portfolio: Error handler."
+      },
+      "id": "2cb019c1-1003-4ae1-8c65-61e99c6c9c9a",
+      "name": "Explain failure handling",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3248,
+        688
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Each Gemini reply covers one batch of up to 10 jobs. Match every score back to its job by job_id.\nconst jobs = Object.fromEntries($('Drop obvious misses').all().map((i) => [i.json.job_id, i.json]));\nconst today = $now.toFormat('yyyy-MM-dd');\nconst out = [];\nfor (const item of $input.all()) {\n  for (const o of item.json.output?.scores ?? []) {\n    const job = jobs[String(o.job_id ?? '').trim()];\n    if (!job) continue;\n    const reasons = Array.isArray(o.reasons) ? o.reasons : [];\n    const flags = Array.isArray(o.red_flags) ? o.red_flags : [];\n    out.push({ json: { job_id: job.job_id, found_on: today, source: job.source, score: Number(o.score), lane: o.lane, worldwide_ok: String(o.worldwide_ok), title: job.title, company: job.company, location: job.location, apply_link: job.apply_link, reasons: reasons.join('; '), first_reason: reasons[0] ?? '', red_flags: flags.length ? flags.join('; ') : 'None', first_line: o.first_line ?? '', status: 'New', query: job.query } });\n  }\n}\n// Always hand at least one item back to the loop so it moves on to the next batch.\nif (!out.length) out.push({ json: { batch_marker: true } });\nreturn out;"
+      },
+      "id": "347087b2-db30-4394-a103-f640a4d7ec5b",
+      "name": "Combine job and score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2144,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Gemini scores 10 jobs per request. Each batch carries its jobs, a label for the Errors tab and a retry counter.\nconst jobs = $input.all().map((i) => i.json);\nconst out = [];\nfor (let i = 0; i < jobs.length; i += 10) {\n  const chunk = jobs.slice(i, i + 10);\n  const id = 'B' + (out.length + 1);\n  const queries = [...new Set(chunk.map((j) => j.query))].join(', ');\n  out.push({ json: { batch_id: id, attempt: 0, query: 'Batch ' + id + ' (' + chunk.length + ' jobs): ' + queries, jobs: chunk } });\n}\nreturn out;"
+      },
+      "id": "4684efd0-6410-4909-a6d2-a971847cd7ea",
+      "name": "Group jobs into batches of 10",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "146abf09-f6c2-485d-9dab-2632cc0b82e7",
+      "name": "Score batches one by one",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1904,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "is-429",
+              "leftValue": "={{ /too many requests|429|rate limit|resource exhausted|quota/i.test(String($json.error?.message ?? $json.error ?? '')) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "id": "under-3",
+              "leftValue": "={{ $json.attempt ?? 0 }}",
+              "rightValue": 3,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "60c72b49-0d80-4033-b3c3-d89b8ffd749c",
+      "name": "Check for rate limit",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2368,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "rl-attempt",
+              "name": "attempt",
+              "value": "={{ ($json.attempt ?? 0) + 1 }}",
+              "type": "number"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "include": "except",
+        "excludeFields": "error",
+        "options": {}
+      },
+      "id": "55b1eadf-bd52-46fe-8f25-98fc9d5274f9",
+      "name": "Count rate limit retry",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2592,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 60
+      },
+      "id": "28b54ea7-6926-4ab0-aee1-f2868351f453",
+      "name": "Wait 60 seconds after rate limit",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2816,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// A batch that failed scoring (any error other than a rate limit, or still rate limited after 3 retries) is logged job by job as Needs review.\nconst today = $now.toFormat('yyyy-MM-dd');\nconst out = [];\nfor (const item of $input.all()) {\n  const b = item.json;\n  const err = typeof b.error === 'string' ? b.error : (b.error?.message ?? 'unknown error');\n  for (const j of b.jobs ?? []) {\n    out.push({ json: { job_id: j.job_id, found_on: today, source: j.source, score: '', lane: '', worldwide_ok: 'unclear', title: j.title, company: j.company, location: j.location, apply_link: j.apply_link, reasons: 'Scoring failed after ' + (b.attempt ?? 0) + ' rate limit retries: ' + err, first_reason: '', red_flags: '', first_line: '', status: 'Needs review', query: j.query } });\n  }\n}\nif (!out.length) out.push({ json: { batch_marker: true } });\nreturn out;"
+      },
+      "id": "271e8d3e-8aa3-4765-b941-10d157fff91b",
+      "name": "Mark job Needs review",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2592,
+        688
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 7
+      },
+      "id": "9dd24afa-1ddf-4252-a0f2-8a0af14a06a5",
+      "name": "Pause 7 seconds between batches",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2816,
+        128
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Every job that reached scoring must end up in the sheet: keep one row per job_id and add a Needs review row for any job Gemini skipped.\nconst today = $now.toFormat('yyyy-MM-dd');\nconst rows = [];\nconst have = new Set();\nfor (const i of $input.all()) {\n  const r = i.json;\n  if (!r.job_id || have.has(r.job_id)) continue;\n  have.add(r.job_id);\n  rows.push(r);\n}\nfor (const i of $('Drop obvious misses').all()) {\n  const j = i.json;\n  if (have.has(j.job_id)) continue;\n  rows.push({ job_id: j.job_id, found_on: today, source: j.source, score: '', lane: '', worldwide_ok: 'unclear', title: j.title, company: j.company, location: j.location, apply_link: j.apply_link, reasons: 'Gemini returned no score for this job, check by hand', first_reason: '', red_flags: '', first_line: '', status: 'Needs review', query: j.query });\n}\nreturn rows.map((json) => ({ json }));"
+      },
+      "id": "b4955d8c-6fea-4dc4-a6a6-34b818d4bb6d",
+      "name": "Catch jobs missing a score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2144,
+        832
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "rowNotExists",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_DATA_TABLE_ID"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "job_key",
+              "keyValue": "={{ (($json.company ?? '') + ' ' + ($json.title ?? '')).toLowerCase() }}"
+            }
+          ]
+        }
+      },
+      "id": "7d49cdf0-40f9-4f08-85d2-0e0ff60198b0",
+      "name": "Skip jobs seen before",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1344,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "no-excluded-phrase",
+              "leftValue": "={{ !['us only', 'must reside in', 'citizens only', 'security clearance', 'authorized to work in the us'].some((p) => (($json.description ?? '') + ' ' + ($json.location ?? '')).toLowerCase().includes(p)) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "50c90a5e-0717-489b-9ad0-03388e21ef08",
+      "name": "Drop obvious misses",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "is-scored",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "New",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4e63a070-6007-460b-9506-3e3db77c0b2c",
+      "name": "Keep scored jobs",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.3,
+      "position": [
+        2368,
+        -272
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_DATA_TABLE_ID"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "job_key": "={{ (($json.company ?? '') + ' ' + ($json.title ?? '')).toLowerCase() }}",
+            "outcome": "={{ $json.status === 'New' ? 'scored' : 'dropped as obvious miss' }}",
+            "seen_on": "={{ $now.toFormat('yyyy-MM-dd') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "job_key",
+              "displayName": "job_key",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "outcome",
+              "displayName": "outcome",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "seen_on",
+              "displayName": "seen_on",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9ca3933a-0a33-4ca4-9f41-12e7534a46c4",
+      "name": "Remember finished jobs",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2592,
+        -272
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "modelName": "models/gemini-3.5-flash-lite",
+        "options": {
+          "maxOutputTokens": 16384,
+          "temperature": 0.2
+        }
+      },
+      "id": "fac41a30-789c-46c8-a634-f70745263307",
+      "name": "Use Gemini Flash Lite backup",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        1680,
+        448
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GEMINI_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "4e10c2de-ba2c-47d3-b65e-b61656d60363",
+      "name": "Keep roles open to Vietnam",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.3,
+      "position": [
+        2592,
+        -512
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "not-closed-to-vn",
+              "leftValue": "={{ String($json.worldwide_ok ?? '').toLowerCase() }}",
+              "rightValue": "false",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "10d15512-f2f4-4e0b-88c1-9d53025625d8",
+      "name": "Send roles to Radar Queue intake",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        2816,
+        -512
+      ],
+      "parameters": {
+        "source": "database",
+        "workflowId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_RADAR_INTAKE_WORKFLOW_ID"
+        },
+        "mode": "once",
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "company": "={{ $json.company }}",
+            "title": "={{ $json.title }}",
+            "url": "={{ $json.apply_link }}",
+            "source": "={{ $json.source }}",
+            "location": "={{ $json.location }}",
+            "posted_at": "={{ $('Merge all sources').all().find((i) => i.json.job_id === $json.job_id)?.json.posted_at ?? '' }}",
+            "fit_score": "={{ $json.score }}",
+            "fit_reasons": "={{ $json.reasons }}",
+            "radar_lane": "={{ $json.lane }}",
+            "worldwide_ok": "={{ $json.worldwide_ok }}",
+            "red_flags": "={{ $json.red_flags }}",
+            "first_line": "={{ $json.first_line }}",
+            "description": "={{ $('Merge all sources').all().find((i) => i.json.job_id === $json.job_id)?.json.description ?? '' }}",
+            "countries": "={{ $('Merge all sources').all().find((i) => i.json.job_id === $json.job_id)?.json.countries ?? '' }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "company",
+              "displayName": "company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "url",
+              "displayName": "url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "location",
+              "displayName": "location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "posted_at",
+              "displayName": "posted_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "fit_score",
+              "displayName": "fit_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "number"
+            },
+            {
+              "id": "fit_reasons",
+              "displayName": "fit_reasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "radar_lane",
+              "displayName": "radar_lane",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "worldwide_ok",
+              "displayName": "worldwide_ok",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "red_flags",
+              "displayName": "red_flags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "first_line",
+              "displayName": "first_line",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            },
+            {
+              "id": "countries",
+              "displayName": "countries",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string"
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      }
+    },
+    {
+      "id": "25d1aea3-d587-4714-8f1d-44c66e896ac7",
+      "name": "Explain Radar Queue hook",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2560,
+        -768
+      ],
+      "parameters": {
+        "content": "## Radar Queue hook\nEvery scored role that is not closed to Vietnam goes to Portfolio: Radar Intake (WF1) in one call, with its posting text and posting date from Merge all sources. Job Radar does not wait for WF1, so the queue can never break this run.",
+        "color": 6
+      }
+    },
+    {
+      "id": "e2a3463c-da75-4016-8159-136a68861768",
+      "name": "Alert Slack that Sheets logging failed",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        3712,
+        336
+      ],
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#n8n-errors"
+        },
+        "text": "={{ ':warning: *Job Radar could not write to Google Sheets*\\nStep: ' + $prevNode.name + '\\nError: ' + ($json.deliveryError ?? (typeof $json.error === 'string' ? $json.error : ($json.error?.message ?? 'unknown error'))) + '\\nRows from this run may be missing from the Jobs or Errors tab. If the error says reconnect, open your Google Sheets credential in n8n and sign in again.\\nExecution: ' + $execution.resumeUrl.split('/webhook-waiting')[0] + '/workflow/' + $workflow.id + '/executions/' + $execution.id }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "unfurl_links": false
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "executeOnce": true,
+      "credentials": {
+        "slackApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_SLACK_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "d22c04a4-4c90-48de-9a77-b38faeebbb7b",
+      "name": "Record Slack alert failure",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        3936,
+        336
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "failed-step",
+              "name": "failedStep",
+              "value": "Alert Slack that Sheets logging failed",
+              "type": "string"
+            },
+            {
+              "id": "delivery-error",
+              "name": "deliveryError",
+              "value": "={{ typeof $json.error === 'string' ? $json.error : ($json.error?.message ?? 'Unknown Slack error') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7a2d1f56-a72c-40f3-80c6-1caea0a798c6",
+      "name": "Check every 15 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.4,
+      "position": [
+        -240,
+        784
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c65dfefb-3da9-487f-9a75-e5f6f1e80a2d",
+      "name": "Check if today's run is due",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        784
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Job Radar runs once a day, at the first check at or after 16:30 Hanoi.\n// Short timers stay on time when the Mac sleeps; one long daily timer does not.\n// The day is marked before the run starts, so a failed run is not repeated the same evening.\nconst now = DateTime.now().setZone('Asia/Ho_Chi_Minh');\nconst today = now.toFormat('yyyy-LL-dd');\nif ($execution.mode !== 'production') return [{ json: { run_day: today, started: 'by hand' } }];\nconst state = $getWorkflowStaticData('global');\nif (now.hour * 60 + now.minute < 16 * 60 + 30 || state.lastRunDay === today) return [];\nstate.lastRunDay = today;\nreturn [{ json: { run_day: today, started: 'daily check' } }];"
+      }
+    },
+    {
+      "id": "1f138d86-77e2-498a-bce5-fb9b5a260cbd",
+      "name": "Explain the daily start",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -300,
+        560
+      ],
+      "parameters": {
+        "content": "## Daily start\nA check every 15 minutes starts the run once a day, at the first check at or after 16:30 Hanoi, so Mac sleep can only delay it until the Mac wakes.",
+        "height": 200,
+        "width": 440
+      }
+    }
+  ],
+  "connections": {
+    "Set search queries": {
+      "main": [
+        [
+          {
+            "node": "Fetch jobs from Himalayas",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch jobs from Remotive",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch jobs from SerpApi",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch jobs from Himalayas": {
+      "main": [
+        [
+          {
+            "node": "Tag Himalayas reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag Himalayas reply": {
+      "main": [
+        [
+          {
+            "node": "Collect replies from all sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch jobs from Remotive": {
+      "main": [
+        [
+          {
+            "node": "Tag Remotive reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag Remotive reply": {
+      "main": [
+        [
+          {
+            "node": "Collect replies from all sources",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Fetch jobs from SerpApi": {
+      "main": [
+        [
+          {
+            "node": "Tag SerpApi reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tag SerpApi reply": {
+      "main": [
+        [
+          {
+            "node": "Collect replies from all sources",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Log failed step": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Record error log failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect replies from all sources": {
+      "main": [
+        [
+          {
+            "node": "Merge all sources",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score fit with Gemini": {
+      "main": [
+        [
+          {
+            "node": "Combine job and score",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Check for rate limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Gemini Flash model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Score fit with Gemini",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse fit score JSON": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Score fit with Gemini",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log jobs to Sheet": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Alert Slack that Sheets logging failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep strong worldwide fits": {
+      "main": [
+        [
+          {
+            "node": "Sort picks by score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sort picks by score": {
+      "main": [
+        [
+          {
+            "node": "Keep top 3 picks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep top 3 picks": {
+      "main": [
+        [
+          {
+            "node": "Post top picks to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post top picks to Slack": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Group jobs into batches of 10": {
+      "main": [
+        [
+          {
+            "node": "Score batches one by one",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score batches one by one": {
+      "main": [
+        [
+          {
+            "node": "Catch jobs missing a score",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Score fit with Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Combine job and score": {
+      "main": [
+        [
+          {
+            "node": "Pause 7 seconds between batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check for rate limit": {
+      "main": [
+        [
+          {
+            "node": "Count rate limit retry",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark job Needs review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Count rate limit retry": {
+      "main": [
+        [
+          {
+            "node": "Wait 60 seconds after rate limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 60 seconds after rate limit": {
+      "main": [
+        [
+          {
+            "node": "Score fit with Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark job Needs review": {
+      "main": [
+        [
+          {
+            "node": "Pause 7 seconds between batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pause 7 seconds between batches": {
+      "main": [
+        [
+          {
+            "node": "Score batches one by one",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Catch jobs missing a score": {
+      "main": [
+        [
+          {
+            "node": "Log jobs to Sheet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Keep strong worldwide fits",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Keep scored jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge all sources": {
+      "main": [
+        [
+          {
+            "node": "Skip jobs seen before",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip jobs seen before": {
+      "main": [
+        [
+          {
+            "node": "Drop obvious misses",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Drop obvious misses": {
+      "main": [
+        [
+          {
+            "node": "Group jobs into batches of 10",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Remember finished jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep scored jobs": {
+      "main": [
+        [
+          {
+            "node": "Remember finished jobs",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Keep roles open to Vietnam",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remember finished jobs": {
+      "main": [
+        null,
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Gemini Flash Lite backup": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Score fit with Gemini",
+            "type": "ai_languageModel",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Keep roles open to Vietnam": {
+      "main": [
+        [
+          {
+            "node": "Send roles to Radar Queue intake",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record error log failure": {
+      "main": [
+        [
+          {
+            "node": "Alert Slack that Sheets logging failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Slack that Sheets logging failed": {
+      "main": [
+        null,
+        [
+          {
+            "node": "Record Slack alert failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check every 15 minutes": {
+      "main": [
+        [
+          {
+            "node": "Check if today's run is due",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check if today's run is due": {
+      "main": [
+        [
+          {
+            "node": "Set search queries",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "YOUR_ERROR_WORKFLOW_ID",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "binaryMode": "separate"
+  },
+  "active": false,
+  "description": "Every afternoon at 16:30 Hanoi time: pulls remote jobs from Himalayas, Remotive and SerpApi, scores fit with Gemini, logs to the Jobs tab, posts the top 3 to Slack and hands scored roles to Radar Queue."
+}

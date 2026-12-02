@@ -1,0 +1,1259 @@
+{
+  "name": "Portfolio: Radar Intake (WF1)",
+  "nodes": [
+    {
+      "id": "6d0eeb95-dd07-4456-bca0-ebf6555448ed",
+      "name": "When Job Radar hands over roles",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ],
+      "parameters": {
+        "inputSource": "workflowInputs",
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "company",
+              "type": "string"
+            },
+            {
+              "name": "title",
+              "type": "string"
+            },
+            {
+              "name": "url",
+              "type": "string"
+            },
+            {
+              "name": "source",
+              "type": "string"
+            },
+            {
+              "name": "location",
+              "type": "string"
+            },
+            {
+              "name": "posted_at",
+              "type": "string"
+            },
+            {
+              "name": "fit_score",
+              "type": "number"
+            },
+            {
+              "name": "fit_reasons",
+              "type": "string"
+            },
+            {
+              "name": "radar_lane",
+              "type": "string"
+            },
+            {
+              "name": "worldwide_ok",
+              "type": "string"
+            },
+            {
+              "name": "red_flags",
+              "type": "string"
+            },
+            {
+              "name": "first_line",
+              "type": "string"
+            },
+            {
+              "name": "description",
+              "type": "string"
+            },
+            {
+              "name": "countries",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e9a44700-cf7a-4a98-9a36-7fe70df2efa8",
+      "name": "Read Config tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_RADAR_QUEUE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Config"
+        },
+        "options": {}
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "45f05770-dd3d-422d-8424-429a4356e008",
+      "name": "Read Queue tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        480,
+        300
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_RADAR_QUEUE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Queue"
+        },
+        "options": {}
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "alwaysOutputData": true,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "09ce1d35-ced1-4ac3-88c1-c4653a29f027",
+      "name": "Decide new, duplicate or cooldown",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// WF1 Intake: decide, for every role Job Radar handed over, whether it is new, a duplicate or a company still in cooldown,\n// and build the full Queue row for the new ones: id, apply method, AI ban flag, flags and effective score.\n\n// ---------- Config tab: one setting per row, read as key and value ----------\nconst cfg = {};\nfor (const r of $('Read Config tab').all()) {\n  if (r.json.key) cfg[String(r.json.key).trim()] = r.json.value;\n}\nconst num = (key, fallback) => {\n  const n = Number(cfg[key]);\n  return Number.isFinite(n) ? n : fallback;\n};\nconst T50 = num('decay_t50_days', 7);\nconst K = num('decay_k', 2.5);\nconst EMAIL_TRACK_MIN = num('email_track_min_score', 50); // the score floor for both tracks\nconst COOLDOWN_DAYS = num('company_cooldown_days', 30);\nconst QWEN_MODEL = String(cfg.qwen_model || 'qwen3.5:2b');\n\n// ---------- Track: our six titles stay with Raghul, everything else may go to the email track ----------\n// The title regex runs first. Other titles at or above the score floor are checked by Gemini in the next step,\n// and any doubt keeps the role ours. A title that only names n8n as the employer (at n8n) does not count.\nconst OUR_TITLES = /\\b(ai automation (specialist|engineer|developer)|(?<!\\bat )n8n|workflow automation (developer|engineer|specialist)|ai agents? (builder|developer|engineer))\\b/i;\nconst BLOCKED_DOMAINS = String(cfg.blocked_apply_domains || 'gmail.com, googlemail.com, yahoo.com, outlook.com, hotmail.com, live.com, icloud.com, aol.com, proton.me, protonmail.com, gmx.com, mail.com, yandex.com')\n  .split(',').map((d) => d.trim().toLowerCase()).filter(Boolean);\nconst isFreeMail = (addr) => BLOCKED_DOMAINS.includes(String(addr ?? '').split('@')[1]?.trim().toLowerCase() ?? '');\n// Job boards sometimes hide the employer behind a placeholder name. Those rows are flagged, never guessed,\n// and left out of the company cooldown so two unknown employers cannot block each other.\nconst UNKNOWN_COMPANY = /^(other company|company|confidential|confidential company|unknown|unknown company|n\\/?a|undisclosed|private|private company|stealth|stealth startup|stealth company|hiring company|employer|client|our client|anonymous)$/i;\nconst isUnknownCompany = (name) => !String(name ?? '').trim() || UNKNOWN_COMPANY.test(String(name).trim());\n\n// ---------- Small helpers ----------\nconst DAY = 24 * 60 * 60 * 1000;\nconst nowMs = Date.now();\nconst nowIso = new Date(nowMs).toISOString();\nconst normCompany = (s) => String(s ?? '').toLowerCase().replace(/\\b(inc|llc|ltd|gmbh|co|corp|corporation|limited)\\b\\.?/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();\n\n// SHA1 written out in plain JavaScript, because the Code node sandbox does not allow require('crypto').\nconst sha1 = (str) => {\n  const bytes = Array.from(unescape(encodeURIComponent(str)), (c) => c.charCodeAt(0));\n  const bitLen = bytes.length * 8;\n  bytes.push(0x80);\n  while (bytes.length % 64 !== 56) bytes.push(0);\n  for (let i = 7; i >= 0; i--) bytes.push(i >= 4 ? 0 : (bitLen >>> (i * 8)) & 0xff);\n  let h0 = 0x67452301, h1 = 0xefcdab89, h2 = 0x98badcfe, h3 = 0x10325476, h4 = 0xc3d2e1f0;\n  const rotl = (x, n) => (x << n) | (x >>> (32 - n));\n  for (let off = 0; off < bytes.length; off += 64) {\n    const w = new Array(80);\n    for (let i = 0; i < 16; i++) w[i] = (bytes[off + i * 4] << 24) | (bytes[off + i * 4 + 1] << 16) | (bytes[off + i * 4 + 2] << 8) | bytes[off + i * 4 + 3];\n    for (let i = 16; i < 80; i++) w[i] = rotl(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1);\n    let a = h0, b = h1, c = h2, d = h3, e = h4;\n    for (let i = 0; i < 80; i++) {\n      const f = i < 20 ? (b & c) | (~b & d) : i < 40 ? b ^ c ^ d : i < 60 ? (b & c) | (b & d) | (c & d) : b ^ c ^ d;\n      const k = i < 20 ? 0x5a827999 : i < 40 ? 0x6ed9eba1 : i < 60 ? 0x8f1bbcdc : 0xca62c1d6;\n      const t = (rotl(a, 5) + f + e + k + w[i]) | 0;\n      e = d; d = c; c = rotl(b, 30); b = a; a = t;\n    }\n    h0 = (h0 + a) | 0; h1 = (h1 + b) | 0; h2 = (h2 + c) | 0; h3 = (h3 + d) | 0; h4 = (h4 + e) | 0;\n  }\n  return [h0, h1, h2, h3, h4].map((h) => (h >>> 0).toString(16).padStart(8, '0')).join('');\n};\n\n// Normalise a posting URL so the same posting always gives the same id:\n// lower case host, no www, no fragment, no trailing slash, tracking parameters removed, the rest sorted.\n// Google Jobs share links only keep htidocid, the part that names the posting.\nconst TRACKING = /^(utm_|gh_src$|ref$|refs$|source$|src$|fbclid$|gclid$|lever-source|trk$|trackingid$)/i;\nconst normUrl = (raw) => {\n  try {\n    const u = new URL(String(raw ?? '').trim());\n    const host = u.hostname.toLowerCase().replace(/^www\\./, '');\n    const keep = [];\n    for (const [k, v] of u.searchParams) {\n      if (host.startsWith('google.') && k !== 'htidocid') continue;\n      if (!TRACKING.test(k)) keep.push([k, v]);\n    }\n    keep.sort((a, b) => a[0].localeCompare(b[0]));\n    const query = keep.length ? '?' + keep.map(([k, v]) => k + '=' + v).join('&') : '';\n    return host + u.pathname.replace(/\\/+$/, '') + query;\n  } catch (e) {\n    return '';\n  }\n};\n\n// ---------- Apply method: email or known form, read straight from the posting ----------\nconst EMAIL_RE = /[A-Z0-9._%+]+(?:[-][A-Z0-9._%+]+)*@[A-Z0-9-]+(?:\\.[A-Z0-9-]+)*\\.[A-Z]{2,}/gi;\nconst NOT_APPLY_LOCAL = /^(no-?reply|donotreply|do-not-reply|privacy|gdpr|dpo|legal|abuse|security|unsubscribe|accommodations?|accessibility|billing|press|media)$/i;\nconst FILE_TLD = /\\.(png|jpe?g|gif|svg|webp)$/i;\nconst APPLY_WORDS = /\\b(apply|applying|application|applications|cv|resume|résumé|portfolio|cover letter|send|email us|write to|reach out|interested)\\b/i;\nconst ATS_RE = /(greenhouse\\.io|lever\\.co|ashbyhq\\.com|workable\\.com|linkedin\\.com\\/jobs|testedrecruits\\.com)/i;\nconst URL_RE = /https?:\\/\\/[^\\s<>\"')\\]]+/gi;\n\n// The sentence around a match, used as the quoted evidence for the decision.\nconst sentenceAround = (text, index) => {\n  const start = Math.max(text.lastIndexOf('\\n', index), text.lastIndexOf('. ', index)) + 1;\n  const endDot = text.indexOf('. ', index);\n  const endNl = text.indexOf('\\n', index);\n  const ends = [endDot, endNl].filter((x) => x >= 0);\n  const end = ends.length ? Math.min(...ends) + 1 : text.length;\n  return text.slice(start, end).trim().slice(0, 300);\n};\n\nconst findApplyMethod = (description, url) => {\n  const text = String(description ?? '');\n  // 1. An email printed in the posting, in a sentence about applying.\n  for (const m of text.matchAll(EMAIL_RE)) {\n    const email = m[0].replace(/\\.$/, '');\n    const local = email.split('@')[0];\n    if (NOT_APPLY_LOCAL.test(local) || FILE_TLD.test(email)) continue;\n    const sentence = sentenceAround(text, m.index);\n    if (APPLY_WORDS.test(sentence)) return { method: 'email', target: email, evidence: sentence };\n  }\n  // 2. A known application form: the posting link itself, or a link inside the text.\n  if (ATS_RE.test(String(url ?? ''))) return { method: 'form', target: String(url), evidence: 'Posting link is on ' + String(url).match(ATS_RE)[1] };\n  for (const m of text.matchAll(URL_RE)) {\n    if (ATS_RE.test(m[0])) return { method: 'form', target: m[0], evidence: sentenceAround(text, m.index) };\n  }\n  // 3. Neither: Qwen reads the posting later in this workflow.\n  return { method: 'unknown', target: '', evidence: '' };\n};\n\n// ---------- Postings that ban AI written applications ----------\nconst AI_TERMS = '(?:ai|a\\\\.i\\\\.|chatgpt|gpt|llms?|generative ai|artificial intelligence)';\nconst AI_BAN_PATTERNS = [\n  new RegExp('\\\\b(?:do not|don\\'t|please don\\'t|must not|should not|never|no)\\\\s+(?:use\\\\s+|using\\\\s+)?' + AI_TERMS + '(?:\\\\s+tools?)?\\\\s+(?:to\\\\s+(?:write|generate|draft|answer|complete)|generated|written|for\\\\s+(?:your\\\\s+)?(?:application|answers|responses|cover letter))', 'i'),\n  new RegExp('\\\\b' + AI_TERMS + '[\\\\s-]*(?:generated|written|assisted)\\\\b[^.\\\\n]{0,80}\\\\b(?:rejected|disqualif\\\\w*|not be considered|will not be|discarded|not accepted)', 'i'),\n  new RegExp('\\\\bwithout (?:the )?(?:use of |using |help of )?' + AI_TERMS + '\\\\b', 'i'),\n  new RegExp('\\\\b(?:applications?|answers|responses|cover letters?)\\\\b[^.\\\\n]{0,40}\\\\b(?:written|generated)\\\\s+(?:by|with)\\\\s+' + AI_TERMS + '\\\\b[^.\\\\n]{0,60}\\\\b(?:rejected|disqualif\\\\w*|not be considered|not accepted)', 'i')\n];\nconst findAiBan = (description) => {\n  const text = String(description ?? '');\n  for (const re of AI_BAN_PATTERNS) {\n    const m = text.match(re);\n    if (m) return sentenceAround(text, m.index);\n  }\n  return '';\n};\n\n// ---------- Age decay ----------\n// effective = fit * 1 / (1 + (age_days / t50) ^ k). Age counts from the posting date, or from first_seen when there is none.\nconst decayFactor = (ageDays) => 1 / (1 + Math.pow(Math.max(0, ageDays) / T50, K));\nconst parseDate = (v) => {\n  if (v === undefined || v === null || v === '') return null;\n  const ms = Date.parse(String(v));\n  return Number.isFinite(ms) ? Math.min(ms, nowMs) : null;\n};\n\n// ---------- What is already in the Queue ----------\nconst queue = $input.all().map((i) => i.json).filter((r) => r && r.id);\nconst knownIds = new Set(queue.map((r) => String(r.id)));\nconst lastContact = {}; // normalised company -> latest sent_at in ms\nfor (const r of queue) {\n  const sent = parseDate(r.sent_at);\n  if (sent === null || isUnknownCompany(r.company)) continue;\n  const key = normCompany(r.company);\n  lastContact[key] = Math.max(lastContact[key] ?? 0, sent);\n}\n\n// ---------- One decision per incoming role ----------\nconst out = [];\nfor (const item of $('When Job Radar hands over roles').all()) {\n  const role = item.json;\n  const company = String(role.company ?? '').trim();\n  const title = String(role.title ?? '').trim();\n  const url = String(role.url ?? '').trim();\n  const description = String(role.description ?? '');\n\n  // Same posting, same id. A role without a usable link falls back to company and title.\n  const idSource = normUrl(url) || ('nourl:' + normCompany(company) + '|' + title.toLowerCase());\n  const id = sha1(idSource);\n  const base = { id, company, title, url };\n\n  if (knownIds.has(id)) {\n    out.push({ json: { ...base, decision: 'duplicate' } });\n    continue;\n  }\n  knownIds.add(id); // also catches the same posting twice in one batch\n\n  const companyUnknown = isUnknownCompany(company);\n  const contacted = companyUnknown ? undefined : lastContact[normCompany(company)];\n  if (contacted !== undefined && nowMs - contacted < COOLDOWN_DAYS * DAY) {\n    const days = Math.floor((nowMs - contacted) / DAY);\n    out.push({ json: { ...base, decision: 'cooldown', detail: 'Company contacted ' + days + ' days ago, cooldown is ' + COOLDOWN_DAYS + ' days' } });\n    continue;\n  }\n\n  // Location rules from Raghul: drop roles closed to Vietnam, and roles that hire only in Vietnam.\n  // Himalayas sends the full country list; for other sources only a location that is just Vietnam counts.\n  const countries = String(role.countries ?? '').split(',').map((c) => c.trim()).filter(Boolean);\n  const isVietnam = (c) => /^(viet ?nam|vn)$/i.test(c);\n  const location = String(role.location ?? '').trim();\n  let locationSkip = '';\n  if (countries.length && !countries.some(isVietnam)) locationSkip = 'Hires only in ' + countries.join(', ') + ', not Vietnam';\n  else if (countries.length && countries.every(isVietnam)) locationSkip = 'Hires only in Vietnam, not remote across countries';\n  else if (!countries.length && /^([a-z .]+,\\s*)?viet ?nam$/i.test(location)) locationSkip = 'Located only in ' + location + ', not remote across countries';\n  if (locationSkip) {\n    out.push({ json: { ...base, decision: 'location_skip', detail: locationSkip } });\n    continue;\n  }\n\n  const postedMs = parseDate(role.posted_at);\n  const ageDays = postedMs === null ? 0 : (nowMs - postedMs) / DAY;\n  const fit = Number(role.fit_score);\n  const effective = Number.isFinite(fit) ? Math.round(fit * decayFactor(ageDays) * 10) / 10 : 0;\n\n  const apply = findApplyMethod(description, url);\n  const aiBanSentence = findAiBan(description);\n  const worldwide = String(role.worldwide_ok ?? '').toLowerCase();\n\n  const flags = [];\n  if (companyUnknown) flags.push('company unknown');\n  if (worldwide !== 'true') flags.push('location unclear, check the posting');\n  if (postedMs === null) flags.push('no posting date, age counts from first seen');\n  if (aiBanSentence) flags.push('posting bans AI written content: ' + aiBanSentence);\n  if (apply.method === 'email' && isFreeMail(apply.target)) flags.push('apply address is a free mail account');\n\n  // Qwen only reads postings at or above the score floor; anything lower is dropped by triage anyway.\n  const needsModelRead = apply.method === 'unknown' && effective >= EMAIL_TRACK_MIN && description.trim().length > 0;\n  if (apply.method === 'unknown' && !needsModelRead) {\n    apply.evidence = effective < EMAIL_TRACK_MIN ? 'Not read by Qwen: effective score is below the floor' : 'Not read by Qwen: no posting text';\n  }\n\n  // Track: regex first; titles that miss it go to the Gemini check when the role is above the floor and has text.\n  const titleMatch = OUR_TITLES.test(title);\n  const needsTrackCheck = !titleMatch && effective >= EMAIL_TRACK_MIN && description.trim().length > 0;\n  let track = '';\n  let trackReason = '';\n  if (titleMatch) { track = 'ours'; trackReason = 'Title matches one of our six track titles'; }\n  else if (effective < EMAIL_TRACK_MIN) { track = 'email_track'; trackReason = 'Below the score floor, not checked; triage drops it'; }\n  else if (!needsTrackCheck) { track = 'ours'; trackReason = 'No posting text to check, so the role stays ours'; }\n\n  const row = {\n    ...base,\n    source: String(role.source ?? ''),\n    location: String(role.location ?? ''),\n    posted_at: postedMs === null ? '' : new Date(postedMs).toISOString(),\n    first_seen: nowIso,\n    fit_score: Number.isFinite(fit) ? fit : '',\n    fit_reasons: String(role.fit_reasons ?? ''),\n    effective_score: effective,\n    tier: '',\n    apply_method: apply.method,\n    apply_target: apply.target,\n    apply_evidence: apply.evidence,\n    ai_banned: aiBanSentence ? 'yes' : 'no',\n    worldwide_ok: worldwide || 'unclear',\n    flags: flags.join('; '),\n    status: 'new',\n    triage_batch: '',\n    claude_pick: '', // Claude writes skip here on red flag rows; the pick gate itself was removed on 29 Nov\n    lane: '',\n    radar_lane: String(role.radar_lane ?? ''),\n    resume_pdf: '', email_subject: '', email_body: '', validator_notes: '',\n    sent_at: '', gmail_message_id: '',\n    updated_at: nowIso,\n    red_flags: String(role.red_flags ?? ''),\n    first_line: String(role.first_line ?? ''),\n    description,\n    track,\n    track_reason: trackReason,\n    form_answers: '',\n    decision: 'add',\n    needs_model_read: needsModelRead,\n    needs_track_check: needsTrackCheck\n  };\n\n  // The Ollama request is built here so the HTTP node stays a plain pass through.\n  if (needsModelRead) {\n    row.ollama_url = String(cfg.ollama_url || 'http://host.docker.internal:11434').replace(/\\/+$/, '');\n    row.model_request = {\n      model: QWEN_MODEL,\n      stream: false,\n      think: false,\n      options: { temperature: 0 },\n      format: {\n        type: 'object',\n        required: ['method', 'target', 'quote'],\n        properties: {\n          method: { enum: ['email', 'form', 'unknown'] },\n          target: { type: 'string' },\n          quote: { type: 'string' }\n        }\n      },\n      messages: [\n        { role: 'system', content: 'You read one job posting and report how a candidate applies. method is email when the posting gives an email address to apply to, form when it points to an application form or page, unknown when it does not say. target is that email address or form link copied exactly, or an empty string. quote is the one sentence from the posting that says how to apply, copied word for word. If no sentence says how to apply, use method unknown and an empty quote. Never guess.' },\n        { role: 'user', content: 'Company: ' + company + '\\nRole: ' + title + '\\nPosting link: ' + url + '\\n\\nPosting text:\\n' + description }\n      ]\n    };\n  }\n  out.push({ json: row });\n}\nreturn out;\n"
+      }
+    },
+    {
+      "id": "2f79e243-f881-4587-bce7-e752b634347c",
+      "name": "Route by intake decision",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2160,
+        300
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "outputKey": "Needs Qwen read",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.decision === \"add\" && $json.needs_model_read === true }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "Ready to add",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.decision === \"add\" && $json.needs_model_read !== true }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "outputKey": "Skipped and logged",
+              "renameOutput": true,
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.decision === \"cooldown\" || $json.decision === \"location_skip\" }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "boolean",
+                      "operation": "true",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "1cdba5d9-2ca2-4fb2-b501-060e52142dc3",
+      "name": "Ask Qwen how to apply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2400,
+        120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.ollama_url }}/api/chat",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.model_request) }}",
+        "options": {
+          "timeout": 180000,
+          "batching": {
+            "batch": {
+              "batchSize": 1,
+              "batchInterval": 0
+            }
+          }
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000
+    },
+    {
+      "id": "846ab9b0-e876-4034-bfdb-86e5830d7b32",
+      "name": "Check Qwen quote against posting",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        120
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Qwen's answer only counts if its quote appears word for word in the posting and the target appears in that quote.\n// Anything else leaves the method as unknown, which puts the role on the form list instead of the email lane.\nconst row = { ...$('Route by intake decision').item.json };\ndelete row.model_request;\ndelete row.ollama_url;\n\nconst squash = (s) => String(s ?? '').replace(/\\s+/g, ' ').trim().toLowerCase();\nconst posting = squash(row.description);\n\nlet answer = null;\ntry {\n  const content = $json.message?.content;\n  answer = typeof content === 'string' ? JSON.parse(content) : null;\n} catch (e) {\n  answer = null;\n}\n\nif (!answer) {\n  const why = $json.error?.message ?? $json.error ?? 'no JSON in the reply';\n  row.apply_evidence = 'Qwen read failed: ' + String(why).slice(0, 200);\n  return { json: row };\n}\n\nconst quote = String(answer.quote ?? '').trim();\nconst target = String(answer.target ?? '').trim().replace(/[.,;]+$/, '');\nconst quoteFound = quote.length >= 8 && posting.includes(squash(quote));\n\nif (!quoteFound) {\n  row.apply_method = 'unknown';\n  row.apply_evidence = quote ? 'Qwen quote is not in the posting, so the method stays unknown' : 'Qwen found no sentence about how to apply';\n} else if (answer.method === 'email' && /^[^\\s@]+@[^\\s@]+\\.[a-z]{2,}$/i.test(target) && squash(quote).includes(target.toLowerCase())) {\n  row.apply_method = 'email';\n  row.apply_target = target;\n  row.apply_evidence = quote;\n  // Free mail apply addresses are a red flag; WF2 sends these rows to Raghul's form list, never to Qwen.\n  const cfgDomains = $('Read Config tab').all().find((r) => r.json.key === 'blocked_apply_domains')?.json.value;\n  const blocked = String(cfgDomains || 'gmail.com, googlemail.com, yahoo.com, outlook.com, hotmail.com, live.com, icloud.com, aol.com, proton.me, protonmail.com, gmx.com, mail.com, yandex.com').split(',').map((d) => d.trim().toLowerCase());\n  if (blocked.includes(target.split('@')[1].toLowerCase())) row.flags = [row.flags, 'apply address is a free mail account'].filter(Boolean).join('; ');\n} else if (answer.method === 'form') {\n  // Use the link from the quote when there is one, otherwise the posting link itself.\n  const link = (quote.match(/https?:\\/\\/[^\\s<>\"')\\]]+/i) || [])[0];\n  row.apply_method = 'form';\n  row.apply_target = (link || row.url).replace(/[.,;]+$/, '');\n  row.apply_evidence = quote;\n} else {\n  row.apply_method = 'unknown';\n  row.apply_evidence = 'Qwen said ' + String(answer.method) + ' but the quote does not back it up: ' + quote.slice(0, 200);\n}\nrow.flags = [row.flags, 'apply method read by Qwen'].filter(Boolean).join('; ');\nreturn { json: row };\n"
+      }
+    },
+    {
+      "id": "d4588e74-fc2b-4f0b-9285-9dfc5ae63ff3",
+      "name": "Add new roles to Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2880,
+        220
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_RADAR_QUEUE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Queue"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "schema": []
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "d5d30a5f-48c5-409c-ab64-8c583492829c",
+      "name": "Log skipped roles",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2400,
+        500
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_RADAR_QUEUE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $now.toISO() }}",
+            "workflow": "={{ $workflow.name }}",
+            "action": "={{ $json.decision === 'location_skip' ? 'skipped_location' : 'skipped_cooldown' }}",
+            "id": "={{ $json.id }}",
+            "company": "={{ $json.company }}",
+            "detail": "={{ $json.title }}: {{ $json.detail }}",
+            "gmail_message_id": "",
+            "execution_url": "={{ $execution.resumeUrl.split('/webhook-waiting')[0] + '/workflow/' + $workflow.id + '/executions/' + $execution.id }}"
+          },
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "company",
+              "displayName": "company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detail",
+              "displayName": "detail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "gmail_message_id",
+              "displayName": "gmail_message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_url",
+              "displayName": "execution_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "6204d33c-65ae-4281-a207-df46b677ba4f",
+      "name": "Explain reading the queue",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        200,
+        20
+      ],
+      "parameters": {
+        "content": "## 1. Read the queue\nJob Radar hands over every scored role that is not closed to Vietnam. The Config and Queue tabs give the thresholds and what is already known.",
+        "color": 4
+      }
+    },
+    {
+      "id": "f3a8b4e6-aa95-4e86-b16b-9903de8fa4e7",
+      "name": "Explain intake decisions",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        680,
+        20
+      ],
+      "parameters": {
+        "content": "## 2. Decide\nEach role gets an id from its cleaned posting link; duplicates are skipped, and companies emailed within the cooldown or roles closed to Vietnam or hiring only in Vietnam are logged and dropped. New roles get an apply method, flags and a decayed score.",
+        "color": 5
+      }
+    },
+    {
+      "id": "9edd9579-9933-4fa8-ac32-45da32bd0c1f",
+      "name": "Explain Qwen apply read",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2360,
+        -200
+      ],
+      "parameters": {
+        "content": "## 4. Qwen reads unclear postings\nWhen no email or form link is found, local Qwen names the apply method. Its answer counts only if its quote is word for word in the posting.",
+        "color": 3
+      }
+    },
+    {
+      "id": "22191d80-5c23-41ae-9fac-87d75f93c50c",
+      "name": "Explain writing rows",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2760,
+        420
+      ],
+      "parameters": {
+        "content": "## 5. Write\nNew roles land in the Queue tab with status new, cooldown skips go to the Log tab, and a last intake_run Log row tells WF2 that today's roles are in. Values are written raw, so posting text can never become a formula.",
+        "color": 2
+      }
+    },
+    {
+      "id": "cd5a8118-61ac-4807-8eed-a6311863d762",
+      "name": "Log failed step",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1200,
+        900
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Errors"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $now.toISO() }}",
+            "workflow_name": "={{ $workflow.name }}",
+            "node": "={{ $prevNode.name }}",
+            "error_message": "={{ typeof $json.error === 'string' ? $json.error : ($json.error?.message ?? JSON.stringify($json.error ?? 'Unknown error')) }}",
+            "execution_url": "={{ $execution.resumeUrl.split('/webhook-waiting')[0] + '/workflow/' + $workflow.id + '/executions/' + $execution.id }}",
+            "query": "={{ [$json.company, $json.title].filter(Boolean).join(' | ') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow_name",
+              "displayName": "workflow_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "node",
+              "displayName": "node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_url",
+              "displayName": "execution_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "query",
+              "displayName": "query",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "a0fe8000-668e-4492-aaa4-afeea353e510",
+      "name": "Alert Slack that error logging failed",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1460,
+        900
+      ],
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#n8n-errors"
+        },
+        "text": "={{ ':warning: *' + $workflow.name + ' could not log a failed step*\\nError: ' + (typeof $json.error === 'string' ? $json.error : ($json.error?.message ?? 'unknown error')) + '\\nExecution: ' + $execution.resumeUrl.split('/webhook-waiting')[0] + '/workflow/' + $workflow.id + '/executions/' + $execution.id }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "unfurl_links": false
+        }
+      },
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "executeOnce": true,
+      "credentials": {
+        "slackApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_SLACK_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "e9a6c1c9-ce8e-41fd-b424-e6ac203fadee",
+      "name": "Record alert failure",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1720,
+        900
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "failed-step",
+              "name": "failedStep",
+              "value": "Alert Slack that error logging failed",
+              "type": "string"
+            },
+            {
+              "id": "delivery-error",
+              "name": "deliveryError",
+              "value": "={{ typeof $json.error === 'string' ? $json.error : ($json.error?.message ?? 'Unknown Slack error') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e223235b-de73-4ec3-9949-7e1ae78c899e",
+      "name": "Explain failure handling",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1180,
+        700
+      ],
+      "parameters": {
+        "content": "## Failure handling\nEvery outside call retries 3 times, then its error output lands in Log failed step, which writes to the Errors tab of Portfolio Data. If that write fails too, Slack #n8n-errors is told.",
+        "color": 7
+      }
+    },
+    {
+      "id": "2c08d534-0559-4c41-880a-e21eed703522",
+      "name": "Build the track check request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Build one Gemini request for every new role that needs the same work check, so a Job Radar batch costs one call.\n// Always returns exactly one item: the request, or a note that there is nothing to ask.\nconst cfg = Object.fromEntries($('Read Config tab').all().filter((i) => i.json.key).map((i) => [String(i.json.key).trim(), i.json.value]));\nconst rows = $input.all().map((i) => i.json);\nconst ask = rows.filter((r) => r.needs_track_check === true);\nconst PROMPT = [\n  'You sort job postings for Raghul. His own track is building AI automations and AI agents: roles like AI Automation Specialist, AI Automation Engineer, n8n Developer, Workflow Automation Developer, AI Agent Builder and AI Agent Developer.',\n  'For each posting, same_work is yes when the main work of the role is building automations, workflows or AI agents (in n8n, Make, Zapier or code), whatever the title says.',\n  'same_work is no when the main work is something else, such as content writing, copywriting, marketing, sales, business development, teaching, AI training, AI evaluation, data labelling, support, or general software engineering.',\n  'same_work is unsure when the posting does not make the main work clear.',\n  'quote is the one sentence from that posting, copied word for word, that best shows the main work. Never guess. Answer every key once.'\n].join('\\n');\nconst SCHEMA = { type: 'object', required: ['answers'], properties: { answers: { type: 'array', items: { type: 'object', required: ['key', 'same_work', 'quote'],\n  properties: { key: { type: 'string' }, same_work: { enum: ['yes', 'no', 'unsure'] }, quote: { type: 'string' } } } } } };\nconst text = ask.map((r, i) => 'KEY p' + (i + 1) + '\\nCompany: ' + r.company + '\\nRole: ' + r.title + '\\nPosting text:\\n' + String(r.description ?? '').slice(0, 4000)).join('\\n\\n----------\\n\\n');\nconst body = (model) => ({ model, body: {\n  systemInstruction: { parts: [{ text: PROMPT }] },\n  contents: [{ role: 'user', parts: [{ text }] }],\n  generationConfig: { temperature: 0, maxOutputTokens: 8192, responseMimeType: 'application/json', responseJsonSchema: SCHEMA }\n} });\nreturn [{ json: {\n  count: ask.length,\n  keys: ask.map((r, i) => ({ key: 'p' + (i + 1), id: r.id })),\n  main: body(String(cfg.track_model || 'gemini-3.5-flash-lite')),\n  backup: body(String(cfg.track_backup_model || 'gemini-3.5-flash'))\n} }];\n"
+      }
+    },
+    {
+      "id": "02c7df5e-648e-4dfa-827b-b74c85176bcd",
+      "name": "Check if any title needs a track check",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1200,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "81cfe314-62f1-4036-887e-01af8f07e441",
+              "leftValue": "={{ $json.count }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "d295cdc5-761b-4e9c-81d8-7224a4b05e8b",
+      "name": "Ask Gemini if the roles are our work",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1440,
+        200
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $('Build the track check request').first().json.main.model }}:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Build the track check request').first().json.main.body) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GEMINI_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "870232f9-8937-4402-a8be-42c83fed9639",
+      "name": "Ask Gemini Flash Lite if the roles are our work",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        360
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $('Build the track check request').first().json.backup.model }}:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($('Build the track check request').first().json.backup.body) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "credentials": {
+        "googlePalmApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GEMINI_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "560e048f-5c8f-46ea-b401-5a8cfec7fe6e",
+      "name": "Apply the track answers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Put Gemini's answers back on the roles. An answer only counts when its quote is word for word in that posting.\n// Only a clear no with a real quote moves a role to the email track; yes, unsure, a bad quote or no answer keep it ours.\nconst rows = $('Decide new, duplicate or cooldown').all().map((i) => ({ ...i.json }));\nconst req = $('Build the track check request').first().json;\nconst reply = $input.first().json;\nconst squash = (s) => String(s ?? '').replace(/\\s+/g, ' ').trim().toLowerCase();\n\nlet answers = null;\nlet failure = '';\nif (req.count > 0) {\n  try {\n    const parsed = JSON.parse((reply.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? '').join(''));\n    answers = Array.isArray(parsed.answers) ? parsed.answers : null;\n  } catch (e) {\n    answers = null;\n  }\n  if (!answers) failure = String(reply.error?.message ?? reply.error ?? 'no JSON in the reply').slice(0, 150);\n}\nconst model = reply.modelVersion ? ' (' + reply.modelVersion + ')' : '';\nconst byId = Object.fromEntries(req.keys.map((k) => [k.id, k.key]));\n\nfor (const row of rows) {\n  if (row.needs_track_check !== true) continue;\n  const a = answers ? answers.find((x) => x.key === byId[row.id]) : null;\n  if (!a) {\n    row.track = 'ours';\n    row.track_reason = failure ? 'Gemini check failed (' + failure + '), so the role stays ours' : 'Gemini gave no answer for this role, so it stays ours';\n    continue;\n  }\n  const quote = String(a.quote ?? '').replace(/\\s+/g, ' ').trim();\n  const found = quote.length >= 15 && squash(row.description).includes(squash(quote));\n  const said = String(a.same_work ?? '').toLowerCase();\n  if (said === 'no' && found) {\n    row.track = 'email_track';\n    row.track_reason = 'Gemini' + model + ': not our work. \"' + quote.slice(0, 250) + '\"';\n  } else if (said === 'yes' && found) {\n    row.track = 'ours';\n    row.track_reason = 'Gemini' + model + ': same work as our six titles. \"' + quote.slice(0, 250) + '\"';\n  } else {\n    row.track = 'ours';\n    row.track_reason = found\n      ? 'Gemini' + model + ' was unsure, so the role stays ours. \"' + quote.slice(0, 250) + '\"'\n      : 'Gemini said ' + (said || 'nothing') + ' but its quote is not in the posting, so the role stays ours';\n  }\n}\nreturn rows.map((json) => ({ json }));\n"
+      }
+    },
+    {
+      "id": "57af9d0b-96c2-428c-baed-c8b08bfae801",
+      "name": "Explain the track check",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        920,
+        -200
+      ],
+      "parameters": {
+        "content": "## 3. Track check\nTitles that match our six track titles are ours. Gemini reads the rest in one call (Flash Lite if Flash fails) and must quote each posting; only a clear no with a real quote sends a role to the email track.",
+        "width": 1160,
+        "height": 300
+      }
+    },
+    {
+      "id": "08c1394b-56f8-40cb-924b-888926e3d30e",
+      "name": "Build the intake run row",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        1100
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// One Log row per hand over, written after the new roles. WF2 waits for it before its daily triage.\nconst rows = $('Apply the track answers').all().map((i) => i.json);\nconst n = (d) => rows.filter((r) => r.decision === d).length;\nconst other = rows.length - n('add') - n('cooldown') - n('location_skip');\nreturn [{ json: { detail: 'Job Radar handed over ' + rows.length + ' roles: ' + n('add') + ' added, ' + n('cooldown') + ' in cooldown, ' + n('location_skip') + ' skipped on location, ' + other + ' already in the Queue' } }];"
+      }
+    },
+    {
+      "id": "c2c4fb33-89f8-4f57-aa2a-b4db720110db",
+      "name": "Write the intake run row to Log tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2400,
+        1100
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_RADAR_QUEUE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $now.toISO() }}",
+            "workflow": "={{ $workflow.name }}",
+            "action": "intake_run",
+            "id": "",
+            "company": "",
+            "detail": "={{ $json.detail }}",
+            "gmail_message_id": "",
+            "execution_url": "={{ $execution.resumeUrl.split('/webhook-waiting')[0] + '/workflow/' + $workflow.id + '/executions/' + $execution.id }}"
+          },
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow",
+              "displayName": "workflow",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "action",
+              "displayName": "action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "company",
+              "displayName": "company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "detail",
+              "displayName": "detail",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "gmail_message_id",
+              "displayName": "gmail_message_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_url",
+              "displayName": "execution_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_CREDENTIAL"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "When Job Radar hands over roles": {
+      "main": [
+        [
+          {
+            "node": "Read Config tab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Config tab": {
+      "main": [
+        [
+          {
+            "node": "Read Queue tab",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Queue tab": {
+      "main": [
+        [
+          {
+            "node": "Decide new, duplicate or cooldown",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide new, duplicate or cooldown": {
+      "main": [
+        [
+          {
+            "node": "Build the track check request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by intake decision": {
+      "main": [
+        [
+          {
+            "node": "Ask Qwen how to apply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Add new roles to Queue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log skipped roles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Qwen how to apply": {
+      "main": [
+        [
+          {
+            "node": "Check Qwen quote against posting",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Check Qwen quote against posting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Qwen quote against posting": {
+      "main": [
+        [
+          {
+            "node": "Add new roles to Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log failed step": {
+      "main": [
+        null,
+        [
+          {
+            "node": "Alert Slack that error logging failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Slack that error logging failed": {
+      "main": [
+        null,
+        [
+          {
+            "node": "Record alert failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add new roles to Queue": {
+      "main": [
+        null,
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log skipped roles": {
+      "main": [
+        null,
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build the track check request": {
+      "main": [
+        [
+          {
+            "node": "Check if any title needs a track check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check if any title needs a track check": {
+      "main": [
+        [
+          {
+            "node": "Ask Gemini if the roles are our work",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Apply the track answers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Gemini if the roles are our work": {
+      "main": [
+        [
+          {
+            "node": "Apply the track answers",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ask Gemini Flash Lite if the roles are our work",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ask Gemini Flash Lite if the roles are our work": {
+      "main": [
+        [
+          {
+            "node": "Apply the track answers",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Apply the track answers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply the track answers": {
+      "main": [
+        [
+          {
+            "node": "Route by intake decision",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build the intake run row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build the intake run row": {
+      "main": [
+        [
+          {
+            "node": "Write the intake run row to Log tab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write the intake run row to Log tab": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "YOUR_ERROR_WORKFLOW_ID",
+    "timezone": "Asia/Ho_Chi_Minh",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "active": false,
+  "description": "WF1, called by Job Radar: gives each scored role an id from its posting link, skips duplicates and companies in cooldown, finds the apply method (Qwen reads unclear postings), flags AI bans and writes new rows to Radar Queue."
+}

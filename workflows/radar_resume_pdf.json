@@ -1,0 +1,1485 @@
+{
+  "name": "Portfolio: Radar Resume PDF",
+  "nodes": [
+    {
+      "id": "ba8f214f-a011-4663-808c-129423a62df7",
+      "name": "Every 15 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        480
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "f37ff1ef-f3d4-489e-801d-11c61413111b",
+      "name": "When rendering the sample by hand",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        720
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "d7ea1fa6-538a-4df5-a01e-b3aeb3b1e998",
+      "name": "Read Queue tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        240,
+        480
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_RADAR_QUEUE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Queue"
+        },
+        "options": {}
+      },
+      "executeOnce": true,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "4238d652-4037-44e3-babb-b7275a450892",
+      "name": "Pick packages to render",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        480
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Choose the packages that still need a PDF: status package_ready with a resolved resume in resume_plan.\n// At most five per run, best effective score first, so one run stays short.\nconst rows = $input.all().map((i) => i.json).filter((r) => r && r.id && r.status === 'package_ready');\nconst out = [];\nfor (const r of rows.sort((a, b) => Number(b.effective_score) - Number(a.effective_score)).slice(0, 5)) {\n  let plan = null;\n  try { plan = JSON.parse(r.resume_plan); } catch (e) { plan = null; }\n  if (!plan || !plan.resume) continue; // packages made before the resume text was added are retailored, not rendered\n  // form is true for email track form packages (they carry form answers instead of an email).\n  out.push({ json: { id: r.id, company: r.company, title: r.title, resume: plan.resume, level: 0, form: String(r.form_answers ?? '').trim() !== '' } });\n}\nreturn out;\n"
+      }
+    },
+    {
+      "id": "be794d09-eb5c-49f2-937e-155b6160fdc8",
+      "name": "Load a sample package",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        720
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// A made up sample package, used to try the template and the renderer by hand.\n// It is never written to the Queue.\nconst resume = {\"headline\": \"AI Automation Specialist\", \"profile\": \"I build automations in n8n and test them on live data.\", \"tailored_line\": \"I build automations in n8n.\", \"projects\": [{\"title\": \"Sample Ticket Sorter\", \"meta\": \"n8n · Gemini · Slack\", \"bullets\": [\"Built a workflow that sorts support tickets and posts urgent ones to Slack.\", \"Added retries and an error log to every outside call.\"], \"link\": null}, {\"title\": \"Sample Report Builder\", \"meta\": \"n8n · Google Sheets\", \"bullets\": [\"Built a weekly report that reads a sheet and drafts a summary.\", \"Checked every summary against the source rows before saving it.\"], \"link\": {\"text\": \"Watch the sample demo\", \"url\": \"https://example.com/demo\"}}], \"experience\": [{\"title\": \"Assistant, Example Studio\", \"meta\": \"Sample role\", \"bullets\": [\"Kept project notes and set up shared tools for a small team.\"]}], \"skills\": [{\"label\": \"Automation\", \"value\": \"n8n, REST APIs, webhooks\"}], \"education\": [{\"school\": \"Example University\", \"detail\": \"Sample degree\", \"dates\": \"Sample dates\"}], \"languages\": \"English\", \"highlight\": \"Spoke at a sample community event.\", \"availability\": \"Immediately. Remote.\"};\nreturn [{ json: { id: 'sample', company: 'Example Company', title: 'AI Automation Engineer', resume, level: 0 } }];\n"
+      }
+    },
+    {
+      "id": "e258f0ab-c827-42f4-8d1a-73f5df23e2b9",
+      "name": "Hand packages to the renderer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        720,
+        600
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Hand the packages to the renderer from whichever trigger started this run: the queue on a schedule, or the sample by hand.\nreturn $input.all().map((i) => ({ json: i.json }));\n"
+      }
+    },
+    {
+      "id": "bbe7b16e-cd40-4dc9-ad48-34c53935197c",
+      "name": "Start Gotenberg through the gate",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        600
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:5679/start",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_HEADER_AUTH_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "625136c0-9f3c-4107-8d40-663da65bf838",
+      "name": "Check Gotenberg health",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        600
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "http://radar-gotenberg:3000/health",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "7672e2c6-cf71-4e7b-befd-b1d3833438a1",
+      "name": "List the resume asset files",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        600
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// The five files the template needs beside index.html. The render gate serves only these names.\nreturn ['fraunces-latin-full-normal.woff2', 'montserrat-latin-400-normal.woff2', 'montserrat-latin-500-normal.woff2', 'montserrat-latin-600-normal.woff2', 'toile-site.svg']\n  .map((name) => ({ json: { name } }));\n"
+      }
+    },
+    {
+      "id": "37aa5d74-58f4-48a2-8c92-6884f797c040",
+      "name": "Download asset file from the gate",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        600
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'http://host.docker.internal:5679/asset?name=' + $json.name }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_HEADER_AUTH_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "d419ccf2-3390-4d0a-8616-876c30e0795f",
+      "name": "Collect the asset files",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1920,
+        600
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Turn the five files from the gate (base64 in JSON) into binary fields on one item, each with its real file name,\n// so every render request can attach them next to index.html.\nconst binary = {};\nconst names = [];\nfor (const [i, item] of $input.all().entries()) {\n  const a = item.json;\n  binary['asset' + i] = await this.helpers.prepareBinaryData(Buffer.from(a.data_b64, 'base64'), a.name, a.mime);\n  names.push(a.name);\n}\nreturn [{ json: { assets: names }, binary }];\n"
+      }
+    },
+    {
+      "id": "538cce02-4eb6-4b39-b127-b1956f2fd282",
+      "name": "Fill resume template",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        600
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Fill the one page resume template (resume_bundle/resume.template.html) with the resolved resume from the tailor core.\n// Fonts and the header pattern travel in the same Gotenberg request as index.html, so they are referenced by file name.\n// level 0 is the full resume; levels 1 to 3 trim bullets and entries when the PDF runs past one page.\nfunction fillResume(r, level) {\n  const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;');\n  const DASH = /[-‐-―−]/;\n  const A = '';\n  const maxBullets = level >= 1 ? 2 : 3;\n  const maxProjects = level >= 2 ? 2 : 3;\n  const maxExperience = level >= 2 ? 2 : 3;\n  const expBullets = level >= 3 ? 1 : maxBullets;\n  // The narrow sidebar overflows first, so later levels also shorten the skills list and drop the highlight.\n  const maxSkills = [5, 4, 3, 3][Math.min(level, 3)];\n  const showHighlight = level < 3;\n\n  const fontfaces = [\n    \"@font-face{font-family:'Fraunces';src:url('\" + A + \"fraunces-latin-full-normal.woff2') format('woff2');font-weight:100 900;font-style:normal}\",\n    \"@font-face{font-family:'Montserrat';src:url('\" + A + \"montserrat-latin-400-normal.woff2') format('woff2');font-weight:400}\",\n    \"@font-face{font-family:'Montserrat';src:url('\" + A + \"montserrat-latin-500-normal.woff2') format('woff2');font-weight:500}\",\n    \"@font-face{font-family:'Montserrat';src:url('\" + A + \"montserrat-latin-600-normal.woff2') format('woff2');font-weight:600}\"\n  ].join('\\n');\n\n  // The profile paragraph, with the tailored line first when it adds something the profile does not already say.\n  const profile = r.tailored_line && !r.profile.includes(r.tailored_line.replace(/\\.$/, '')) ? r.tailored_line + ' ' + r.profile : r.profile;\n  const bulletList = (items, max) => items.slice(0, max).map((b) => '<li>' + esc(b) + '</li>').join('');\n  const projects = r.projects.slice(0, maxProjects).map((p) =>\n    '<div class=\"item\"><h3>' + esc(p.title) + '</h3><p class=\"meta\">' + esc(p.meta) + '</p><ul>' + bulletList(p.bullets, maxBullets) +\n    (p.link ? '<li><a class=\"lnk\" href=\"' + esc(p.link.url) + '\">' + esc(p.link.text) + '</a></li>' : '') + '</ul></div>').join('');\n  const experience = r.experience.slice(0, maxExperience).map((e) =>\n    '<div class=\"item\"><h3>' + esc(e.title) + '</h3><p class=\"meta\">' + esc(e.meta) + '</p><ul>' + bulletList(e.bullets, expBullets) + '</ul></div>').join('');\n  const skills = r.skills.slice(0, maxSkills).map((s) => '<div class=\"kv\"><b>' + esc(s.label) + '</b><span>' + esc(s.value) + '</span></div>').join('');\n  const education = r.education.map((e) => '<div class=\"edu\"><b>' + esc(e.school) + '</b><span>' + esc(e.detail) + '</span><i>' + esc(e.dates) + '</i></div>').join('');\n\n  // Visible text must be free of hyphens and dashes; links are the only exception.\n  const visible = [r.headline, profile, ...r.projects.flatMap((p) => [p.title, p.meta, ...p.bullets, p.link ? p.link.text : '']), ...r.experience.flatMap((e) => [e.title, e.meta, ...e.bullets]), ...r.skills.flatMap((s) => [s.label, s.value]), ...r.education.flatMap((e) => [e.school, e.detail, e.dates]), r.languages, r.highlight, r.availability].join(' ');\n  if (DASH.test(visible)) throw new Error('Resume text contains a hyphen or dash: ' + visible.match(/.{0,30}[-‐-―−].{0,30}/)[0]);\n\n  return `<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>Your Name · Résumé</title>\n<style>\n${fontfaces}\n@page{size:A4;margin:0}\n:root{--blue:#35649C;--ink:#1C2B40;--ink-2:#3B4A5E;--mute:#5E6E82;--cream:#F4EEE2;--yellow:#F6B80C;--side:#EDF1F7;--rule:#D6DEE9;\n  --serif:'Fraunces',Georgia,serif;--sans:'Montserrat',Arial,sans-serif}\n*{box-sizing:border-box}\nhtml,body{margin:0;padding:0;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}\nbody{font-family:var(--sans);color:var(--ink-2);font-size:8.7pt;line-height:1.5}\n.page{width:210mm;min-height:297mm;display:grid;grid-template-rows:auto 1fr}\na{color:inherit;text-decoration:none}\np,h1,h2,h3,ul{margin:0;padding:0}\n.head{background:var(--blue) url(\"${A}toile-site.svg\") 0 0/150mm 150mm;color:var(--cream);padding:13mm 15mm 11mm}\n.avail{display:flex;align-items:center;gap:2.2mm;font-size:7pt;font-weight:600;letter-spacing:.08em;text-transform:uppercase}\n.avail::before{content:\"\";width:2mm;height:2mm;border-radius:50%;background:var(--yellow)}\nh1{margin:4mm 0 1.5mm;font-family:var(--serif);font-weight:400;font-size:31pt;line-height:1;letter-spacing:-.01em}\n.title{font-size:11pt;font-weight:500}\n.contact{display:flex;flex-wrap:wrap;gap:1.5mm 7mm;margin-top:6mm;list-style:none;font-size:8pt;font-weight:500}\n.contact a{border-bottom:.8pt solid var(--yellow);padding-bottom:.3mm}\n.head .contact li{padding:0;margin:0}\n.head .contact li::before{content:none}\n.body{display:grid;grid-template-columns:1fr 60mm}\n.main{padding:10mm 9mm 10mm 15mm}\n.side{background:var(--side);padding:10mm 9mm 8mm 8mm}\nh2{font-size:7.6pt;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--blue);margin:0 0 3.2mm}\nsection+section{margin-top:7.5mm}\n.profile{font-size:9.6pt;line-height:1.55;color:var(--ink)}\n.item+.item{margin-top:5mm}\n.item h3{font-family:var(--serif);font-weight:500;font-size:12.6pt;line-height:1.2;color:var(--ink)}\n.meta{margin:.8mm 0 1.8mm;font-size:7.6pt;font-weight:500;color:var(--mute)}\nul{list-style:none}\nli{position:relative;padding-left:3.6mm;margin:1mm 0}\nli::before{content:\"\";position:absolute;left:.4mm;top:2.05mm;width:1.3mm;height:1.3mm;border-radius:50%;background:var(--blue)}\n.lnk{color:var(--blue);font-weight:600;border-bottom:.8pt solid var(--yellow)}\n.side section+section{margin-top:5mm}\n.side h2{margin-bottom:2.4mm}\n.kv+.kv{margin-top:1.8mm}\n.kv b{display:block;font-weight:600;color:var(--ink);font-size:8.2pt}\n.kv span{display:block;color:var(--ink-2)}\n.edu+.edu{margin-top:2.2mm}\n.edu b{display:block;font-family:var(--serif);font-weight:500;font-size:10.4pt;line-height:1.25;color:var(--ink)}\n.edu span{display:block}\n.edu i{display:block;font-style:normal;color:var(--mute);font-size:7.8pt}\n</style>\n</head>\n<body>\n<div class=\"page\">\n  <header class=\"head\">\n    <p class=\"avail\">Available for remote work</p>\n    <h1>Your Name</h1>\n    <p class=\"title\">${esc(r.headline)}</p>\n    <ul class=\"contact\">\n      <li><a href=\"mailto:you@example.com\">you@example.com</a></li>\n      <li><a href=\"https://www.linkedin.com/in/yourprofile\">linkedin.com/in/yourprofile</a></li>\n      <li><a href=\"https://example.com\">example.com</a></li>\n      <li>Your City</li>\n    </ul>\n  </header>\n  <div class=\"body\">\n    <div class=\"main\">\n      <section><h2>Profile</h2><p class=\"profile\">${esc(profile)}</p></section>\n      <section><h2>Projects</h2>${projects}</section>\n      <section><h2>Experience</h2>${experience}</section>\n    </div>\n    <aside class=\"side\">\n      <section><h2>Skills</h2>${skills}</section>\n      <section><h2>Education</h2>${education}</section>\n      <section><h2>Languages</h2><p>${esc(r.languages)}</p></section>\n      ${showHighlight ? '<section><h2>Highlight</h2><p>' + esc(r.highlight) + '</p></section>' : ''}\n      <section><h2>Availability</h2><p>${esc(r.availability)}</p></section>\n    </aside>\n  </div>\n</div>\n</body>\n</html>`;\n}\n\n\n\n// ---------- Every package at every compact level, each as index.html plus the five asset files ----------\n// Rendering all four levels costs about a second per package and avoids a loop; the next node keeps the fullest one page version.\nconst assets = $input.first().binary;\nconst out = [];\nfor (const item of $('Hand packages to the renderer').all()) {\n  const pkg = item.json;\n  for (let level = 0; level <= 3; level++) {\n    let html;\n    try { html = fillResume(pkg.resume, level); } catch (e) {\n      // A dash or a broken plan skips this package; the reason is kept so the summary can show it.\n      out.push({ json: { id: pkg.id, company: pkg.company, title: pkg.title, level, fill_error: String(e.message).slice(0, 300) } });\n      break;\n    }\n    out.push({\n      json: { id: pkg.id, company: pkg.company, title: pkg.title, level },\n      binary: { index_html: { data: Buffer.from(html, 'utf8').toString('base64'), mimeType: 'text/html', fileName: 'index.html' }, ...assets }\n    });\n  }\n}\nreturn out;\n"
+      }
+    },
+    {
+      "id": "d2f3e950-5b62-4455-b5bf-138a8f16b1f4",
+      "name": "Render PDF with Gotenberg",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2400,
+        600
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://radar-gotenberg:3000/forms/chromium/convert/html",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "files",
+              "inputDataFieldName": "index_html"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "files",
+              "inputDataFieldName": "asset0"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "files",
+              "inputDataFieldName": "asset1"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "files",
+              "inputDataFieldName": "asset2"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "files",
+              "inputDataFieldName": "asset3"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "files",
+              "inputDataFieldName": "asset4"
+            },
+            {
+              "name": "paperWidth",
+              "value": "8.27"
+            },
+            {
+              "name": "paperHeight",
+              "value": "11.7"
+            },
+            {
+              "name": "marginTop",
+              "value": "0"
+            },
+            {
+              "name": "marginBottom",
+              "value": "0"
+            },
+            {
+              "name": "marginLeft",
+              "value": "0"
+            },
+            {
+              "name": "marginRight",
+              "value": "0"
+            },
+            {
+              "name": "printBackground",
+              "value": "true"
+            },
+            {
+              "name": "preferCssPageSize",
+              "value": "true"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "a20f71d6-2b82-47a0-944f-a90504481407",
+      "name": "Keep the fullest one page PDF",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2640,
+        600
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Count the pages of every rendered PDF and keep, for each package, the fullest version that fits on one page.\n// If even level 3 runs to two pages, keep level 3 and mark it, so a person looks before anything is sent.\nconst tried = [];\nfor (let i = 0; i < $input.all().length; i++) {\n  const item = $input.all()[i];\n  const src = $('Fill resume template').itemMatching(i).json;\n  if (!item.binary || !item.binary.data) continue;\n  const buf = await this.helpers.getBinaryDataBuffer(i, 'data');\n  const pages = (buf.toString('latin1').match(/\\/Type\\s*\\/Page(?!s)/g) || []).length;\n  tried.push({ src, pages, binary: item.binary.data });\n}\nconst month = $now.setZone('Asia/Ho_Chi_Minh').toFormat('yyyy-MM');\nconst out = [];\nfor (const id of [...new Set(tried.map((t) => t.src.id))]) {\n  const mine = tried.filter((t) => t.src.id === id).sort((a, b) => a.src.level - b.src.level);\n  const pick = mine.find((t) => t.pages === 1) || mine[mine.length - 1];\n  const company = String(pick.src.company || 'role').replace(/[^A-Za-z0-9 ]+/g, ' ').replace(/\\s+/g, ' ').trim();\n  const fileName = 'Your Name resume ' + company + ' ' + month + '.pdf';\n  out.push({\n    json: { id, company: pick.src.company, title: pick.src.title, level: pick.src.level, pages: pick.pages, one_page: pick.pages === 1,\n      levels_tried: mine.map((t) => 'L' + t.src.level + ':' + t.pages).join(' '), file_name: fileName, drive_folder: 'Applications/' + month },\n    binary: { data: { ...pick.binary, fileName, mimeType: 'application/pdf' } }\n  });\n}\nreturn out;\n"
+      }
+    },
+    {
+      "id": "955d658f-7a6e-4638-b50d-08478e28bf3a",
+      "name": "Stop Gotenberg through the gate",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2880,
+        600
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:5679/stop",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_HEADER_AUTH_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "9bf915cb-7edf-4482-98c7-b77b45e033ca",
+      "name": "Find Applications folder in Drive",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3120,
+        600
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/drive/v3/files",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "=name = 'Applications' and 'root' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+            },
+            {
+              "name": "fields",
+              "value": "files(id,name)"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_DRIVE_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "fb2a0477-caba-40e9-bb76-adcded7d740a",
+      "name": "Check Applications folder is missing",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3360,
+        600
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cf8e3755-6faa-4ca6-8891-cbc238f8a2ff",
+              "leftValue": "={{ ($json.files || []).length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "1f2a72b0-35e6-45b7-b6bd-46cd38d3a097",
+      "name": "Create Applications folder in Drive",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3600,
+        480
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/drive/v3/files",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ name: \"Applications\", mimeType: \"application/vnd.google-apps.folder\", parents: [\"root\"] }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_DRIVE_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "166669af-fcdc-4137-8eca-7d4d721d730c",
+      "name": "Note the Applications folder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3840,
+        600
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Use the Applications folder Drive found, or the one just created, and work out this month's folder name.\nconst j = $input.first().json;\nconst id = j.id || (j.files && j.files[0] && j.files[0].id);\nconst month = $('Keep the fullest one page PDF').first().json.drive_folder.split('/')[1];\nreturn [{ json: { applications_id: id, month } }];\n"
+      }
+    },
+    {
+      "id": "da34b939-721c-43c6-a4c1-3bae8652651b",
+      "name": "Find month folder in Drive",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4080,
+        600
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/drive/v3/files",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "=name = '{{ $json.month }}' and '{{ $json.applications_id }}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+            },
+            {
+              "name": "fields",
+              "value": "files(id,name)"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_DRIVE_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "fdd3bfd5-b755-470d-b54a-9f1738ddfea4",
+      "name": "Check month folder is missing",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4320,
+        600
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ab626618-5a28-4bb1-a071-490f4f8aa766",
+              "leftValue": "={{ ($json.files || []).length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "f6a45f7d-9d46-453f-80bd-6b019b209532",
+      "name": "Create month folder in Drive",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        4560,
+        480
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/drive/v3/files",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ name: $('Note the Applications folder').first().json.month, mimeType: 'application/vnd.google-apps.folder', parents: [$('Note the Applications folder').first().json.applications_id] }) }}",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_DRIVE_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "c9a2e6bf-3db8-4aa9-8f01-07ce9d47ca7d",
+      "name": "Attach PDFs to the month folder",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4800,
+        600
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Give every kept PDF the id of this month's folder (found or just created), ready for the upload.\nconst j = $input.first().json;\nconst folderId = j.id || (j.files && j.files[0] && j.files[0].id);\nreturn $('Keep the fullest one page PDF').all().map((p, i) => ({ json: { ...p.json, folder_id: folderId }, binary: p.binary, pairedItem: { item: 0 } }));\n"
+      }
+    },
+    {
+      "id": "6331989f-9907-429d-aed2-652a4d3c3ea2",
+      "name": "Save PDF to Drive Applications folder",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        5040,
+        600
+      ],
+      "parameters": {
+        "resource": "file",
+        "operation": "upload",
+        "inputDataFieldName": "data",
+        "name": "={{ $json.file_name }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.folder_id }}"
+        },
+        "options": {
+          "simplifyOutput": false
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_DRIVE_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "f2415c7e-4b95-4be1-a496-9d0307d4d99b",
+      "name": "Prepare Queue updates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        5280,
+        600
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Turn each saved PDF into a Queue update. The hand sample is never written to the Queue.\n// A PDF that still runs to two pages goes to needs_claude, so a person looks before anything is sent.\n// Email packages wait for approval on the email track; form packages go on Raghul's form list as form_ready.\nconst picked = $('Pick packages to render').isExecuted ? $('Pick packages to render').all().map((x) => x.json) : [];\nconst out = [];\nconst items = $input.all();\nfor (let i = 0; i < items.length; i++) {\n  const f = items[i].json;\n  const p = $('Attach PDFs to the month folder').itemMatching(i).json;\n  if (p.id === 'sample') continue;\n  const row = { id: p.id, resume_pdf: f.webViewLink || 'https://drive.google.com/file/d/' + f.id + '/view',\n    status: !p.one_page ? 'needs_claude' : picked.find((x) => x.id === p.id)?.form ? 'form_ready' : 'awaiting_approval', updated_at: new Date().toISOString() };\n  if (!p.one_page) row.validator_notes = 'Resume PDF still runs past one page at the tightest layout (' + p.levels_tried + ')';\n  out.push({ json: row });\n}\nreturn out;\n"
+      }
+    },
+    {
+      "id": "7af23a51-9598-4073-8680-329c9a16852f",
+      "name": "Write PDF links to Queue",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        5520,
+        600
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_RADAR_QUEUE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Queue"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [
+            "id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "resume_pdf",
+              "displayName": "resume_pdf",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "validator_notes",
+              "displayName": "validator_notes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW",
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "id": "d7686087-a5e8-4751-b18b-172a59af4f9a",
+      "name": "Stop Gotenberg after a failure",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1680,
+        220
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://host.docker.internal:5679/stop",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "executeOnce": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_HEADER_AUTH_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "name": "Log failed step",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2160,
+        180
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "YOUR_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Errors"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $now.toISO() }}",
+            "workflow_name": "={{ $workflow.name }}",
+            "node": "={{ $prevNode.name }}",
+            "error_message": "={{ typeof $json.error === 'string' ? $json.error : ($json.error?.message ?? JSON.stringify($json.error ?? 'Unknown error')) }}",
+            "execution_url": "={{ $execution.resumeUrl.split('/webhook-waiting')[0] + '/workflow/' + $workflow.id + '/executions/' + $execution.id }}",
+            "query": "={{ [$json.company, $json.title].filter(Boolean).join(' | ') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "workflow_name",
+              "displayName": "workflow_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "node",
+              "displayName": "node",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "error_message",
+              "displayName": "error_message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "execution_url",
+              "displayName": "execution_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "query",
+              "displayName": "query",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "92ed1b6a-7b97-4e85-b2b1-4e153a4dcc2d",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_GOOGLE_SHEETS_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "name": "Alert Slack that error logging failed",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        2420,
+        180
+      ],
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "name",
+          "value": "#n8n-errors"
+        },
+        "text": "={{ ':warning: *' + $workflow.name + ' could not log a failed step*\\nError: ' + (typeof $json.error === 'string' ? $json.error : ($json.error?.message ?? 'unknown error')) + '\\nExecution: ' + $execution.resumeUrl.split('/webhook-waiting')[0] + '/workflow/' + $workflow.id + '/executions/' + $execution.id }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false,
+          "unfurl_links": false
+        }
+      },
+      "id": "1cbd82ad-f140-4f10-9979-f575e7bc4a7d",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueErrorOutput",
+      "executeOnce": true,
+      "credentials": {
+        "slackApi": {
+          "id": "YOUR_CREDENTIAL_ID",
+          "name": "YOUR_SLACK_CREDENTIAL"
+        }
+      }
+    },
+    {
+      "name": "Record alert failure",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2680,
+        180
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "failed-step",
+              "name": "failedStep",
+              "value": "Alert Slack that error logging failed",
+              "type": "string"
+            },
+            {
+              "id": "delivery-error",
+              "name": "deliveryError",
+              "value": "={{ typeof $json.error === 'string' ? $json.error : ($json.error?.message ?? 'Unknown Slack error') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a90e6231-bdc5-4664-a5ea-05c8955d1027"
+    },
+    {
+      "name": "Explain failure handling",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2140,
+        -40
+      ],
+      "parameters": {
+        "content": "## Failure handling\nEvery outside call retries 3 times, then its error output lands in Log failed step, which writes to the Errors tab of Portfolio Data. If that write fails too, Slack #n8n-errors is told.",
+        "color": 7
+      },
+      "id": "2b3deaab-7d2c-4519-8097-02b514f8505d"
+    },
+    {
+      "id": "220ffc4c-c603-4703-8d47-0eab9a798a85",
+      "name": "Explain picking packages",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        340
+      ],
+      "parameters": {
+        "content": "## 1. Pick\nEvery 15 minutes the Queue gives up to five package_ready rows whose plan carries the resume text. By hand, a made up sample package is used instead.",
+        "width": 940,
+        "height": 560,
+        "color": 4
+      }
+    },
+    {
+      "id": "76aa436b-1624-4e59-9d3b-6fd788b7feb1",
+      "name": "Explain the render gate",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        920,
+        460
+      ],
+      "parameters": {
+        "content": "## 2. Start Gotenberg\nThe render gate on the Mac starts the Gotenberg container only for this run and serves the fonts. The token lives in an n8n header auth credential.",
+        "width": 1180,
+        "height": 360,
+        "color": 5
+      }
+    },
+    {
+      "id": "e2ca9a4d-154a-4cb1-aac7-8d95eb8fcc65",
+      "name": "Explain rendering",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        2120,
+        460
+      ],
+      "parameters": {
+        "content": "## 3. Render\nEach package is filled at four layout levels and printed to PDF; the fullest version that fits one page is kept. Gotenberg is stopped at the end, after any failure, and by the gate itself after 15 idle minutes.",
+        "width": 940,
+        "height": 360,
+        "color": 3
+      }
+    },
+    {
+      "id": "1aae93f6-4da6-4265-a6c9-9c863b96b814",
+      "name": "Explain the Drive step",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3080,
+        420
+      ],
+      "parameters": {
+        "content": "## 4. Save to Drive\nAfter Gotenberg stops, each PDF goes into Applications/YYYY-MM in Drive (both folders are created if missing) and its link goes back to the Queue row: email packages become awaiting_approval, form packages form_ready.",
+        "width": 2600,
+        "height": 400,
+        "color": 6
+      }
+    }
+  ],
+  "connections": {
+    "Log failed step": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Alert Slack that error logging failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alert Slack that error logging failed": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Record alert failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 15 minutes": {
+      "main": [
+        [
+          {
+            "node": "Read Queue tab",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Queue tab": {
+      "main": [
+        [
+          {
+            "node": "Pick packages to render",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick packages to render": {
+      "main": [
+        [
+          {
+            "node": "Hand packages to the renderer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "When rendering the sample by hand": {
+      "main": [
+        [
+          {
+            "node": "Load a sample package",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load a sample package": {
+      "main": [
+        [
+          {
+            "node": "Hand packages to the renderer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hand packages to the renderer": {
+      "main": [
+        [
+          {
+            "node": "Start Gotenberg through the gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Start Gotenberg through the gate": {
+      "main": [
+        [
+          {
+            "node": "Check Gotenberg health",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Stop Gotenberg after a failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Gotenberg health": {
+      "main": [
+        [
+          {
+            "node": "List the resume asset files",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Stop Gotenberg after a failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List the resume asset files": {
+      "main": [
+        [
+          {
+            "node": "Download asset file from the gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download asset file from the gate": {
+      "main": [
+        [
+          {
+            "node": "Collect the asset files",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Stop Gotenberg after a failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect the asset files": {
+      "main": [
+        [
+          {
+            "node": "Fill resume template",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fill resume template": {
+      "main": [
+        [
+          {
+            "node": "Render PDF with Gotenberg",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Render PDF with Gotenberg": {
+      "main": [
+        [
+          {
+            "node": "Keep the fullest one page PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Stop Gotenberg after a failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep the fullest one page PDF": {
+      "main": [
+        [
+          {
+            "node": "Stop Gotenberg through the gate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stop Gotenberg through the gate": {
+      "main": [
+        [
+          {
+            "node": "Find Applications folder in Drive",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find Applications folder in Drive": {
+      "main": [
+        [
+          {
+            "node": "Check Applications folder is missing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Applications folder in Drive": {
+      "main": [
+        [
+          {
+            "node": "Note the Applications folder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Note the Applications folder": {
+      "main": [
+        [
+          {
+            "node": "Find month folder in Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find month folder in Drive": {
+      "main": [
+        [
+          {
+            "node": "Check month folder is missing",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create month folder in Drive": {
+      "main": [
+        [
+          {
+            "node": "Attach PDFs to the month folder",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Attach PDFs to the month folder": {
+      "main": [
+        [
+          {
+            "node": "Save PDF to Drive Applications folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save PDF to Drive Applications folder": {
+      "main": [
+        [
+          {
+            "node": "Prepare Queue updates",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Queue updates": {
+      "main": [
+        [
+          {
+            "node": "Write PDF links to Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Applications folder is missing": {
+      "main": [
+        [
+          {
+            "node": "Create Applications folder in Drive",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Note the Applications folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check month folder is missing": {
+      "main": [
+        [
+          {
+            "node": "Create month folder in Drive",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Attach PDFs to the month folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Stop Gotenberg after a failure": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write PDF links to Queue": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Log failed step",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "YOUR_ERROR_WORKFLOW_ID",
+    "timezone": "Asia/Ho_Chi_Minh"
+  },
+  "active": false
+}
